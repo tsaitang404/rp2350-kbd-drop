@@ -15,13 +15,31 @@ pico_sdk_init()
 
 add_executable(rp2350_kbd_drop
     src/main.c
-    src/mode_manager.c
     src/flash_volume.c
     src/file_output.c
     src/keyboard.c
     src/usb_descriptors.c
     src/led_status.c
 )
+
+option(KBD_AUTO_SWITCH "Alternate storage and timed keyboard output on USB power cycles" OFF)
+if (KBD_AUTO_SWITCH)
+    target_sources(rp2350_kbd_drop PRIVATE src/auto_mode.c)
+    target_compile_definitions(rp2350_kbd_drop PRIVATE KBD_AUTO_SWITCH=1)
+else()
+    target_sources(rp2350_kbd_drop PRIVATE src/mode_manager.c)
+endif()
+
+set(KBD_WS2812_PIN "" CACHE STRING "GPIO of a single WS2812 status LED (blank for monochrome)")
+if (NOT KBD_WS2812_PIN STREQUAL "")
+    if (NOT KBD_WS2812_PIN MATCHES "^([0-9]|[12][0-9])$")
+        message(FATAL_ERROR "KBD_WS2812_PIN must be a GPIO number from 0 to 29")
+    endif()
+    target_compile_definitions(rp2350_kbd_drop PRIVATE KBD_WS2812_PIN=${KBD_WS2812_PIN})
+    target_sources(rp2350_kbd_drop PRIVATE src/led_rgb.c)
+    pico_generate_pio_header(rp2350_kbd_drop ${CMAKE_CURRENT_LIST_DIR}/src/led_rgb.pio)
+    target_link_libraries(rp2350_kbd_drop hardware_pio hardware_clocks)
+endif()
 
 target_include_directories(rp2350_kbd_drop PRIVATE
     ${CMAKE_CURRENT_LIST_DIR}

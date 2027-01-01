@@ -21,6 +21,8 @@ static bool keyboard_ascii_byte(uint8_t byte) {
 
 static bool inspect_callback(const uint8_t *bytes, size_t length, void *context) {
     inspect_context_t *inspect = (inspect_context_t *)context;
+    // Scanning a large text file can take longer than a blink interval.
+    keyboard_service();
     for (size_t i = 0; i < length; ++i) {
         if (inspect->header_length < sizeof(inspect->header)) {
             inspect->header[inspect->header_length++] = bytes[i];

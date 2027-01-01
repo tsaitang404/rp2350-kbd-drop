@@ -1,17 +1,17 @@
-# RP2350 USB 文件键盘：PC 试编译上下文
-
-版本：prototype v0.1
+# RP2350 USB 文件键盘构建与实测记录
 
 工程支持原设计的 4 MiB Flash 板和本次实测的 16 MiB EF4018 板。设备在键盘模式下模拟 USB HID 键盘，在存储模式下模拟 USB Mass Storage。
 
 ## 设备行为
 
-| 操作 | 行为 |
-|---|---|
-| 插入设备 | 默认进入键盘模式 |
-| 按 BOOT | 按文件名排序，依次输出存储区中的所有普通文件 |
-| 按 RESET | 键盘模式和存储模式之间切换 |
-| 插入时按住 BOOT | 由 RP2350 ROM 进入官方 UF2 刷写模式 |
+默认构建和 v0.1.0 固件使用按键操作。仓库另提供 [GPIO22 插拔自动版](README.md#插拔自动版)。两种固件共用 FAT16 布局，使用不同的模式记录格式。
+
+| 操作 | 按键版 | 插拔自动版 |
+| --- | --- | --- |
+| 断电后插入 | 进入键盘模式 | 首次进入存储，之后存储和键盘交替 |
+| 开始输入 | 键盘模式下短按 BOOT | 键盘连续就绪 3 秒后输入一次 |
+| 短按 RESET | 在两种模式之间切换 | 回到存储模式 |
+| 按住 BOOT 插入 | 进入 RP2350 启动盘 | 进入 RP2350 启动盘 |
 
 键盘输出形式为：
 
@@ -44,14 +44,41 @@
 | 区域 | 地址/大小 |
 |---|---:|
 | 固件和配置 | `0x000000` 起，预留到 `0x100000` |
-| RESET 模式记录 | 所有配置均在 `0x0ff000`，占 4 KiB |
+| 模式记录 | 位于 `0x0ff000`，占 4 KiB。自动版每次完成模式切换并就绪后写一页，写满 16 页后回收 |
 | 原 4 MiB 板的存储区 | 默认配置使用 `0x100000–0x3fffff`，共 3 MiB |
 | EF4018 原版 3 MiB 卷 | `KBD_VOLUME_MIB=3` 使用 `0x400000–0x6fffff`，保留最初的存储区 |
 | EF4018 扩容 15 MiB 卷 | `KBD_VOLUME_MIB=15` 使用 `0x100000–0xffffff`，包含以上两个存储区 |
 
 EF4018 版会在写入模式记录和初始化磁盘前核对芯片型号。不匹配时直接返回 BOOTSEL。选定区域全为 `0xff` 时才会自动创建文件系统。已有兼容卷直接复用。
 
-## 15 MiB 版实物验证
+## 15 MiB 插拔自动版与彩灯实测
+
+在丝印为 `RP2350USB` 的 16 MiB EF4018 直插板上，独立的 SRAM 灯测程序通过 GPIO22 依次点亮红、绿、蓝。下表列出随后烧录验证的插拔自动版产物。板载灯使用 WS2812 协议，色序为 GRB。
+
+| 文件 | 大小 | 用途 |
+| --- | ---: | --- |
+| [GPIO22 UF2](firmware/rp2350_kbd_drop-fat16-ef4018-15mib-auto-rgb-gp22.uf2) | 67,072 字节 | 复制到 `RP2350` 启动盘 |
+| [配套 BIN](firmware/rp2350_kbd_drop-fat16-ef4018-15mib-auto-rgb-gp22.bin) | 33,128 字节 | 对照 UF2 检查固件内容 |
+| [SHA256SUMS](firmware/SHA256SUMS) | — | 核对下载文件 |
+
+使用 Pico SDK 2.3.1、picotool 2.3.1 和 Arm GCC 16.2.0 构建。以 `pico2` 为基础板卡，启用 `KBD_FLASH_16M=ON`、`KBD_VOLUME_MIB=15`、`KBD_AUTO_SWITCH=ON` 和 `KBD_WS2812_PIN=22`。完整命令见 [README](README.md#从源码构建)。
+
+在仓库根目录执行以下命令，可校验文件摘要、RP2350 镜像类型、写入地址、兼容块和 UF2 与 BIN 的内容一致性。
+
+```sh
+(cd firmware && sha256sum -c SHA256SUMS)
+python3 -I verify/verify_uf2.py firmware/rp2350_kbd_drop-fat16-ef4018-15mib-auto-rgb-gp22.uf2
+```
+
+### 实板结果
+
+空盘进入键盘模式后黄灯三连闪。短按 RESET 后出现 15 MiB 的 `KBD-DROP`，绿灯常亮。写入 32 KiB 临时文件时绿灯快闪，结束后恢复常亮。按文件读取和直接读取数据扇区的结果均与原内容一致，删除临时文件后 `fsck.fat -n` 通过。
+
+放入 745 字节的 `LEDTEST.TXT` 并断电重插后，电脑识别为 `USB File Keyboard`。红灯先慢闪，约 3 秒后开始输入并快闪，输入完成后常亮。编辑器中可见预期的结束标记。Linux 记录到这一轮 USB 请求数增加 1,514 次，符合文件名、换行和正文共 757 个字符各按下并释放一次的预期。
+
+再次断电插拔时，电脑依次识别为存储盘、键盘。最后短按 RESET 回到存储模式，回读测试文件并比对一致后删除。两份 FAT 一致，空闲簇恢复为 30,463 个，根目录无普通文件，`fsck.fat -n` 通过。
+
+## 15 MiB 按键版实物验证
 
 [扩容版 UF2](firmware/rp2350_kbd_drop-fat16-ef4018-15mib.uf2) 只包含固件。磁盘共 30,720 个 512 字节扇区。保留 1 个引导扇区，两份 FAT 各占 120 个扇区，根目录占 16 个扇区。文件数据从扇区 257 开始，空盘可用 15,597,056 字节，约 14.87 MiB。
 
@@ -59,7 +86,7 @@ EF4018 版会在写入模式记录和初始化磁盘前核对芯片型号。不�
 
 **单刷 UF2 不会迁移现有文件。** 若新卷首扇区仍为擦除状态且能识别原 EF4018 的 3 MiB 卷，固件会只读提供旧卷。其余非空且格式不兼容的区域会保留数据并报告无介质。实际扩容前需要备份并核验整个重叠区域，再准备 15 MiB 文件系统并恢复文件。
 
-## 3 MiB 版实物验证
+## 3 MiB 按键版实物验证
 
 [已烧录的 EF4018 版 UF2](firmware/rp2350_kbd_drop-fat16-ef4018.uf2) 在启动时枚举为键盘，短按 RESET 后枚举为 `KBD-DROP`。系统识别到 6,144 个 512 字节扇区，合计 3,145,728 字节。FAT16 数据区有 6,079 个簇，共 3,112,448 字节。
 
@@ -76,7 +103,7 @@ EF4018 版会在写入模式记录和初始化磁盘前核对芯片型号。不�
 - CMake
 - Ninja 或 GNU Make
 
-EF4018 的 15 MiB 版使用以下命令。要保留原有 3 MiB 布局，请改用 `-DKBD_VOLUME_MIB=3` 和独立的构建目录。原 4 MiB 板只能构建 3 MiB 卷，并且需要去掉 `-DKBD_FLASH_16M=ON`。
+以下命令构建 EF4018 的 15 MiB 按键版。构建 GPIO22 插拔自动版时，请使用独立构建目录并加上 `-DKBD_AUTO_SWITCH=ON -DKBD_WS2812_PIN=22`。要保留原有 3 MiB 布局，请改用 `-DKBD_VOLUME_MIB=3`。原 4 MiB 板只能构建 3 MiB 卷，并且需要去掉 `-DKBD_FLASH_16M=ON`。
 
 Linux/macOS
 
@@ -100,7 +127,7 @@ cmake --build build/15m/rp2350 --config Release
 build/15m/rp2350/rp2350_kbd_drop.uf2
 ```
 
-当前 CMake 默认使用 `pico2` 作为 RP2350 板卡配置。你的实际公头板如果有专用 Pico SDK board 定义，应替换 `PICO_BOARD`；如果没有，先用 `pico2` 编译，再根据实物修改 LED 引脚和板卡初始化配置。
+当前 CMake 默认使用 `pico2` 作为 RP2350 板卡配置。实测板的 WS2812 彩灯使用 `-DKBD_WS2812_PIN=22`。详见 [RGB 状态灯](README.md#rgb-状态灯)。灯脚与磁盘容量独立配置。
 
 ## PC 侧测试
 
@@ -117,7 +144,7 @@ bash verify/test_volume.sh
 bash verify/test_hid.sh
 ```
 
-测试覆盖 ASCII、已经是 Base64 的文本、PNG 二进制和 UTF-8 中文文件。卷测试使用 mtools 和 dosfstools 在临时镜像上验证三种布局、旧卷只读保护和 15 MiB 满盘读写。HID 测试需要带 TinyUSB 的 Pico SDK。
+测试覆盖 ASCII、已经是 Base64 的文本、PNG 二进制和 UTF-8 中文文件。卷测试使用 mtools 和 dosfstools 在临时镜像上验证三种布局、旧卷只读保护和 15 MiB 满盘读写。[自动模式测试](verify/auto.c)对每种布局模拟 256 次连接，并检查倒计时、USB 重置和模式记录异常恢复。HID 测试需要带 TinyUSB 的 Pico SDK，[灯效测试](verify/hid/test_led.c)使用模拟时钟检查灯色、闪烁频率和写入后的 300 毫秒延时。
 
 ## 当前原型限制
 

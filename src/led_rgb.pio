@@ -1,0 +1,10 @@
+; One WS2812B pixel, MSB first. At 20 MHz a bit lasts 25 cycles.
+; The high pulse is 7 cycles for 0, 13 cycles for 1. The next OUT
+; stalls low between pixels while the LED latches the previous frame.
+.program led_rgb
+.wrap_target
+    out x, 1
+    set pins, 1 [6]
+    mov pins, x [5]
+    set pins, 0 [10]
+.wrap

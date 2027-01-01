@@ -3,6 +3,7 @@
 #include <string.h>
 
 #include "kbd_config.h"
+#include "led_status.h"
 #include "tusb.h"
 #include "pico/time.h"
 
@@ -103,7 +104,7 @@ static bool ascii_to_key(uint8_t byte, uint8_t *modifier, uint8_t *keycode) {
 static bool wait_for_hid_ready(uint32_t timeout_ms) {
     const absolute_time_t deadline = make_timeout_time_ms(timeout_ms);
     while (!tud_hid_ready()) {
-        tud_task();
+        keyboard_service();
         if (time_reached(deadline)) {
             return false;
         }
@@ -125,7 +126,7 @@ static bool send_key(uint8_t modifier, uint8_t keycode) {
 
     const absolute_time_t pressed_until = make_timeout_time_us(KBD_HID_KEY_DELAY_US);
     while (!time_reached(pressed_until)) {
-        tud_task();
+        keyboard_service();
     }
 
     if (!wait_for_hid_ready(10000)) {
@@ -138,7 +139,7 @@ static bool send_key(uint8_t modifier, uint8_t keycode) {
 
     const absolute_time_t released_until = make_timeout_time_us(KBD_HID_KEY_DELAY_US);
     while (!time_reached(released_until)) {
-        tud_task();
+        keyboard_service();
     }
     return true;
 }
@@ -197,4 +198,5 @@ bool keyboard_send_filename(const char *name) {
 
 void keyboard_service(void) {
     tud_task();
+    led_status_task();
 }

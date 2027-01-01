@@ -7,19 +7,24 @@
 #include "led_status.h"
 #include "usb_descriptors.h"
 
+#if KBD_AUTO_SWITCH
+#include "hardware/regs/powman.h"
+#include "hardware/structs/powman.h"
+#else
 #include "hardware/gpio.h"
 #include "hardware/regs/io_qspi.h"
 #include "hardware/sync.h"
 #include "hardware/structs/ioqspi.h"
 #include "hardware/structs/sio.h"
+#endif
 #include "pico/bootrom.h"
 #include "pico/stdlib.h"
 #include "bsp/board_api.h"
 #include "tusb.h"
 
-static app_mode_t current_mode;
 static bool storage_ready;
 
+#if !KBD_AUTO_SWITCH
 // BOOTSEL is connected to the QSPI chip-select pin, not to an ordinary GPIO.
 // This routine follows the official Pico board technique: run from SRAM while
 // briefly floating QSPI CS and sample the high GPIO input.
@@ -46,6 +51,7 @@ static bool __no_inline_not_in_flash_func(bootsel_pressed)(void) {
     restore_interrupts(interrupts);
     return pressed;
 }
+#endif
 
 static void storage_msc_read_bytes(uint32_t lba, uint32_t offset,
                                    void *buffer, uint32_t length) {
@@ -154,9 +160,15 @@ int32_t tud_msc_write10_cb(uint8_t lun, uint32_t lba, uint32_t offset,
             (uint64_t)volume_sector_count() * KBD_BLOCK_SIZE) {
         return -1;
     }
+    if (!bufsize) {
+        return 0;
+    }
+    led_status_storage_write();
     if (!storage_msc_write_bytes(lba, offset, buffer, bufsize)) {
+        led_status_set(LED_STATE_ERROR);
         return -1;
     }
+    led_status_storage_write();
     return (int32_t)bufsize;
 }
 
@@ -169,49 +181,64 @@ int32_t tud_msc_scsi_cb(uint8_t lun, uint8_t const scsi_cmd[16],
     return -1;
 }
 
-void tud_mount_cb(void) {
-    (void)0;
+#if KBD_AUTO_SWITCH
+// TinyUSB can deliver a suspend and resume in one task call. Restart the
+// countdown even if the main loop never observed the endpoint going away.
+void tud_mount_cb(void) { auto_mode_usb_reset(); }
+void tud_umount_cb(void) { auto_mode_usb_reset(); }
+void tud_suspend_cb(bool remote_wakeup_en) {
+    (void)remote_wakeup_en;
+    auto_mode_usb_reset();
 }
-
-void tud_umount_cb(void) {
-    (void)0;
-}
+#endif
 
 int main(void) {
+#ifndef KBD_WS2812_PIN
+    // With the pico2 BSP and native USB, board_init only sets up the
+    // monochrome LED on GP25. Leave that pin untouched on RGB boards.
     board_init();
+#endif
     if (!volume_flash_compatible()) {
         reset_usb_boot(0, 0);
     }
-    current_mode = mode_manager_boot();
+    storage_ready = volume_init();
+#if KBD_AUTO_SWITCH
+    const bool power_on = (powman_hw->chip_reset & POWMAN_CHIP_RESET_HAD_POR_BITS) != 0;
+    const app_mode_t current_mode = auto_mode_boot(storage_ready && power_on);
+#else
+    const app_mode_t current_mode = mode_manager_boot();
+    bool last_bootsel = false;
+#endif
     usb_descriptors_set_mode(current_mode);
     led_status_init();
-    led_status_set(current_mode == APP_MODE_STORAGE
-                       ? LED_STATE_STORAGE
-                       : LED_STATE_KEYBOARD);
+    if (!storage_ready) {
+        led_status_set(LED_STATE_ERROR);
+    } else {
+        led_status_set(current_mode == APP_MODE_STORAGE
+                           ? LED_STATE_STORAGE
+                           : LED_STATE_KEYBOARD);
+    }
     keyboard_init();
-
-    storage_ready = volume_init();
 
     tud_init(0);
 
-    bool last_bootsel = false;
-    bool sending = false;
     while (true) {
-        tud_task();
+        tud_task_ext(0, false);
         led_status_task();
 
-        if (current_mode == APP_MODE_KEYBOARD && !sending) {
-            const bool boot_now = bootsel_pressed();
-            if (boot_now && !last_bootsel) {
-                sending = true;
-                led_status_set(LED_STATE_SENDING);
-                const bool success = storage_ready && file_output_all();
-                led_status_set(success ? LED_STATE_DONE : LED_STATE_ERROR);
-                sending = false;
-            }
-            last_bootsel = boot_now;
-        } else {
-            last_bootsel = false;
+#if KBD_AUTO_SWITCH
+        const bool ready = storage_ready && tud_ready() &&
+                           (current_mode == APP_MODE_STORAGE || tud_hid_ready());
+        const bool send = auto_mode_should_send(ready, time_us_64());
+#else
+        const bool boot_now = current_mode == APP_MODE_KEYBOARD && bootsel_pressed();
+        const bool send = boot_now && !last_bootsel;
+        last_bootsel = boot_now;
+#endif
+        if (send) {
+            led_status_set(LED_STATE_SENDING);
+            const bool success = storage_ready && file_output_all();
+            led_status_set(success ? LED_STATE_DONE : LED_STATE_ERROR);
         }
     }
 }

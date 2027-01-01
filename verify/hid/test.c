@@ -3,6 +3,7 @@
 #include <stdio.h>
 #include "keyboard.h"
 #include "tusb.h"
+void test_led_status(void);
 static unsigned calls;
 static bool accepted=true;
 bool tud_hid_n_ready(uint8_t instance) { return instance==0; }
@@ -36,6 +37,8 @@ int main(void) {
     assert(tud_hid_get_report_cb(0,0,HID_REPORT_TYPE_OUTPUT,reply,8)==1 && reply[0]==3);
     assert(keyboard_send_ascii((const uint8_t*)"A\r\n",3));
     assert(calls==4);
+    test_led_status();
+    assert(calls==504);
     accepted=false;
     assert(!keyboard_send_ascii_byte('b'));
     assert(tud_hid_get_report_cb(0,0,HID_REPORT_TYPE_INPUT,reply,8)==8);

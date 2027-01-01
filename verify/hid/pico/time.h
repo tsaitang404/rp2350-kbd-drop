@@ -2,6 +2,12 @@
 #include <stdbool.h>
 #include <stdint.h>
 typedef uint64_t absolute_time_t;
-static inline absolute_time_t make_timeout_time_us(uint64_t us) { return us; }
-static inline absolute_time_t make_timeout_time_ms(uint64_t ms) { return ms*1000; }
-static inline bool time_reached(absolute_time_t t) { (void)t; return true; }
+extern uint64_t mock_us;
+static inline absolute_time_t get_absolute_time(void) { return mock_us; }
+static inline uint32_t to_ms_since_boot(absolute_time_t t) { return t / 1000u; }
+static inline absolute_time_t make_timeout_time_us(uint64_t us) { return mock_us + us; }
+static inline absolute_time_t make_timeout_time_ms(uint64_t ms) { return mock_us + ms * 1000u; }
+static inline bool time_reached(absolute_time_t t) {
+    mock_us += 10;
+    return mock_us >= t;
+}

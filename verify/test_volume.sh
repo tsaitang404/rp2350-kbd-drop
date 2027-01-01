@@ -13,6 +13,10 @@ for layout in 0:3 1:3 1:15; do
     mib=${layout#*:}
     printf "KBD_FLASH_16M=%s KBD_VOLUME_MIB=%s\n" "$flash" "$mib"
     gcc -std=c11 -Wall -Wextra -Werror -DKBD_FLASH_16M="$flash" -DKBD_VOLUME_MIB="$mib" \
+        -DKBD_AUTO_SWITCH=1 -I"$here" -I"$src/include" \
+        "$here/auto.c" "$src/src/auto_mode.c" -o check_auto
+    ./check_auto
+    gcc -std=c11 -Wall -Wextra -Werror -DKBD_FLASH_16M="$flash" -DKBD_VOLUME_MIB="$mib" \
         -I"$here" -I"$src/include" \
         "$here/check.c" "$src/src/flash_volume.c" -o check
     ./check vol.img

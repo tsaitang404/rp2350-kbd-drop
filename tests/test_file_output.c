@@ -27,6 +27,8 @@ static const fixture_t fixtures[] = {
 static char output[1024];
 static size_t output_length;
 
+void keyboard_service(void) {}
+
 static void append_bytes(const uint8_t *bytes, size_t length) {
     assert(output_length + length < sizeof(output));
     memcpy(output + output_length, bytes, length);
