@@ -17,14 +17,14 @@
 
 | 固件下载 | FAT16 空盘可用空间 | 实板验证 |
 | --- | ---: | --- |
-| [15 MiB 插拔自动双缓冲版 · GPIO22 彩灯 UF2](firmware/rp2350_kbd_drop-fat16-ef4018-15mib-auto-rgb-gp22-speed400-pipeline.uf2) · [SHA256SUMS](firmware/SHA256SUMS) · [`.config.ini` 示例](https://raw.githubusercontent.com/tsaitang404/rp2350-kbd-drop/v0.3.0/examples/.config.ini) | 约 14.87 MiB | [1 MiB 新写入 261.84 KiB/s，覆盖 120.32 KiB/s，15 次文件校验通过](PC_BUILD_CONTEXT.md#双缓冲版写入实测) |
+| [15 MiB 插拔自动双缓冲版 · GPIO22 彩灯 UF2（v0.4.0）](https://github.com/tsaitang404/rp2350-kbd-drop/releases/download/v0.4.0/rp2350_kbd_drop-fat16-ef4018-15mib-auto-rgb-gp22-speed400-pipeline.uf2) · [SHA256SUMS](https://github.com/tsaitang404/rp2350-kbd-drop/releases/download/v0.4.0/SHA256SUMS) · [`.config.ini` 示例](https://raw.githubusercontent.com/tsaitang404/rp2350-kbd-drop/v0.4.0/examples/.config.ini) | 约 14.87 MiB | [1 MiB 新写入 261.84 KiB/s，覆盖 120.32 KiB/s，15 次文件校验通过](PC_BUILD_CONTEXT.md#双缓冲版写入实测) |
 | [15 MiB 插拔自动调速版 · GPIO22 彩灯 UF2（v0.3.0）](https://github.com/tsaitang404/rp2350-kbd-drop/releases/download/v0.3.0/rp2350_kbd_drop-fat16-ef4018-15mib-auto-rgb-gp22-speed400.uf2) · [SHA256SUMS](https://github.com/tsaitang404/rp2350-kbd-drop/releases/download/v0.3.0/SHA256SUMS) · [`.config.ini` 示例](https://raw.githubusercontent.com/tsaitang404/rp2350-kbd-drop/v0.3.0/examples/.config.ini) | 约 14.87 MiB | [默认 400 和配置 500 字符/秒，每轮 4,000 个字符逐字一致](PC_BUILD_CONTEXT.md#调速版实测) |
 | [15 MiB 插拔自动版 · GPIO22 彩灯 UF2（v0.2.0）](https://github.com/tsaitang404/rp2350-kbd-drop/releases/download/v0.2.0/rp2350_kbd_drop-fat16-ef4018-15mib-auto-rgb-gp22.uf2) · [SHA256SUMS](https://github.com/tsaitang404/rp2350-kbd-drop/releases/download/v0.2.0/SHA256SUMS) | 约 14.87 MiB | [插拔切换、3 秒后输入、六种灯效、32 KiB 文件读写](PC_BUILD_CONTEXT.md#15-mib-插拔自动版与彩灯实测) |
 | [15 MiB 按键版](firmware/rp2350_kbd_drop-fat16-ef4018-15mib.uf2) | 约 14.87 MiB | [文件读写、末扇区读写和全盘顺序读取](#15-mib-按键版实物验证) |
 | [3 MiB 按键版](firmware/rp2350_kbd_drop-fat16-ef4018.uf2) | 约 2.97 MiB | [USB 枚举、RESET 切换、8 KiB 文件写入与直接回读](PC_BUILD_CONTEXT.md#3-mib-按键版实物验证) |
 
-- **双缓冲版**加快向 U 盘复制文件的速度，键盘默认仍为 400 字符/秒。在 GitHub 文件页选择 **Download raw file**，将 UF2 和校验清单放到同一目录。清单包含所有仓库固件，只下载一个版本时可用 `sha256sum --ignore-missing -c SHA256SUMS`，确认对应的 UF2 显示 `OK`。
-- **[v0.3.0 调速版](https://github.com/tsaitang404/rp2350-kbd-drop/releases/tag/v0.3.0) 和 [v0.2.0 原版](https://github.com/tsaitang404/rp2350-kbd-drop/releases/tag/v0.2.0)** 的下载链接指向各自的 Release。将同一行的 UF2 和 `SHA256SUMS` 下载到同一目录，在 Linux 下运行 `sha256sum -c SHA256SUMS` 校验固件。
+- **[v0.4.0 双缓冲版](https://github.com/tsaitang404/rp2350-kbd-drop/releases/tag/v0.4.0)** 加快向 U 盘复制文件的速度，键盘默认仍为 400 字符/秒。也可选用 [v0.3.0 调速版](https://github.com/tsaitang404/rp2350-kbd-drop/releases/tag/v0.3.0) 或 [v0.2.0 原版](https://github.com/tsaitang404/rp2350-kbd-drop/releases/tag/v0.2.0)。
+- **GPIO22 插拔自动版**的 UF2 和 `SHA256SUMS` 均直接链接到对应版本的 Release。将同一行的两个文件下载到同一目录，在 Linux 下运行 `sha256sum -c SHA256SUMS`，确认对应的 UF2 显示 `OK`。
 - **按键版**在 GitHub 文件页选择 **Download raw file**，可对照[仓库校验清单](firmware/SHA256SUMS)核对文件，也可从 [v0.1.0 Release](https://github.com/tsaitang404/rp2350-kbd-drop/releases/tag/v0.1.0) 下载。
 
 拖拽烧录只需要 `.uf2`。使用 4 MiB Flash 的开发板请按[构建配置](#从源码构建)自行编译。
@@ -49,9 +49,9 @@
 ## 输入速度与等待时间
 
 > [!IMPORTANT]
-> 双缓冲版和 [v0.3.0 调速版](https://github.com/tsaitang404/rp2350-kbd-drop/releases/download/v0.3.0/rp2350_kbd_drop-fat16-ef4018-15mib-auto-rgb-gp22-speed400.uf2) 共用同一份配置。v0.2.0 和 v0.1.0 固件不读取调速配置，可能会把仅以点开头的文件也输入到窗口。
+> [v0.4.0 双缓冲版](https://github.com/tsaitang404/rp2350-kbd-drop/releases/download/v0.4.0/rp2350_kbd_drop-fat16-ef4018-15mib-auto-rgb-gp22-speed400-pipeline.uf2) 和 [v0.3.0 调速版](https://github.com/tsaitang404/rp2350-kbd-drop/releases/download/v0.3.0/rp2350_kbd_drop-fat16-ef4018-15mib-auto-rgb-gp22-speed400.uf2) 共用同一份配置。v0.2.0 和 v0.1.0 固件不读取调速配置，可能会把仅以点开头的文件也输入到窗口。
 
-两版默认每秒输入 **400 个字符**。要改速，右键点击 [`.config.ini` 配置示例](https://raw.githubusercontent.com/tsaitang404/rp2350-kbd-drop/v0.3.0/examples/.config.ini)，选择“链接另存为”，以原名 `.config.ini` 保存到 `KBD-DROP` 根目录。用纯文本编辑器修改后安全弹出，下次进入键盘模式时生效，无需重刷。
+两版默认每秒输入 **400 个字符**。要改速，右键点击 [`.config.ini` 配置示例](https://raw.githubusercontent.com/tsaitang404/rp2350-kbd-drop/v0.4.0/examples/.config.ini)，选择“链接另存为”，以原名 `.config.ini` 保存到 `KBD-DROP` 根目录。用纯文本编辑器修改后安全弹出，下次进入键盘模式时生效，无需重刷。
 
 如果从 Release 附件下载了 `default.config.ini`，请先改名为 `.config.ini`，保留开头的点。直接复制 `default.config.ini` 会让固件把配置内容当作正文输入。
 
