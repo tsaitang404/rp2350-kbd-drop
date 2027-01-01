@@ -7,7 +7,7 @@
 1. **在自己的电脑上当 U 盘用。** 让板子进入存储模式，把文本文件拷到 `KBD-DROP` 根目录，安全弹出后拔下板子。
 2. **在内网设备上当键盘用。** 先把光标放在空白文本编辑器里，再插入板子。内网设备会识别出一个标准 USB 键盘（HID）。插拔自动版默认在键盘就绪 3 秒后开始输入，按键版则由你短按 **BOOT** 开始输入。
 
-**Base64 分行与 SHA-256 校验版**先输入文件名，第二行输入原文件的 SHA-256，第三行起输入正文。普通 ASCII 文本原样输入，含中文的文件和二进制文件会整体转成 Base64 文本，需解码才能还原。v0.4.0 及更早的 Release 固件省略哈希行。详见[输入示例](#输入示例)。
+**[v0.5.0 Base64 分行与 SHA-256 校验版](https://github.com/tsaitang404/rp2350-kbd-drop/releases/tag/v0.5.0)** 先输入文件名，第二行输入原文件的 SHA-256，第三行起输入正文。普通 ASCII 文本原样输入，含中文的文件和二进制文件会整体转成 Base64 文本，需解码才能还原。v0.4.0 及更早的 Release 固件省略哈希行。详见[输入示例](#输入示例)。
 
 [选择固件](#选择固件) · [插拔自动版](#插拔自动版) · [输入速度与等待时间](#输入速度与等待时间) · [RGB 状态灯](#rgb-状态灯) · [首次使用](#首次使用) · [输入示例](#输入示例) · [容量与迁移](#容量与迁移) · [从源码构建](#从源码构建) · [常见问题](#常见问题)
 
@@ -17,15 +17,15 @@
 
 | 固件下载 | FAT16 空盘可用空间 | 实板验证 |
 | --- | ---: | --- |
-| [15 MiB 插拔自动版 · GPIO22 · Base64 分行与 SHA-256 校验 UF2](https://raw.githubusercontent.com/tsaitang404/rp2350-kbd-drop/main/firmware/rp2350_kbd_drop-fat16-ef4018-15mib-auto-rgb-gp22-speed400-pipeline-sha256.uf2) · [SHA256SUMS](https://raw.githubusercontent.com/tsaitang404/rp2350-kbd-drop/main/firmware/SHA256SUMS) · [`.config.ini` 示例](https://raw.githubusercontent.com/tsaitang404/rp2350-kbd-drop/main/examples/.config.ini) | 约 14.87 MiB | [Vim 收到 416,340 个 Base64 字符，解码后 312,254 字节逐字节一致](PC_BUILD_CONTEXT.md#sha-256-与-base64-分行实板验证) |
+| [15 MiB 插拔自动版 · GPIO22 · Base64 分行与 SHA-256 校验 UF2（v0.5.0）](https://github.com/tsaitang404/rp2350-kbd-drop/releases/download/v0.5.0/rp2350_kbd_drop-fat16-ef4018-15mib-auto-rgb-gp22-speed400-pipeline-sha256.uf2) · [SHA256SUMS](https://github.com/tsaitang404/rp2350-kbd-drop/releases/download/v0.5.0/SHA256SUMS) · [`.config.ini` 示例](https://raw.githubusercontent.com/tsaitang404/rp2350-kbd-drop/v0.5.0/examples/.config.ini) | 约 14.87 MiB | [Vim 收到 416,340 个 Base64 字符，解码后 312,254 字节逐字节一致](PC_BUILD_CONTEXT.md#sha-256-与-base64-分行实板验证) |
 | [15 MiB 插拔自动双缓冲版 · GPIO22 彩灯 UF2（v0.4.0）](https://github.com/tsaitang404/rp2350-kbd-drop/releases/download/v0.4.0/rp2350_kbd_drop-fat16-ef4018-15mib-auto-rgb-gp22-speed400-pipeline.uf2) · [SHA256SUMS](https://github.com/tsaitang404/rp2350-kbd-drop/releases/download/v0.4.0/SHA256SUMS) · [`.config.ini` 示例](https://raw.githubusercontent.com/tsaitang404/rp2350-kbd-drop/v0.4.0/examples/.config.ini) | 约 14.87 MiB | [1 MiB 新写入 261.84 KiB/s，覆盖 120.32 KiB/s，15 次文件校验通过](PC_BUILD_CONTEXT.md#双缓冲版写入实测) |
 | [15 MiB 插拔自动调速版 · GPIO22 彩灯 UF2（v0.3.0）](https://github.com/tsaitang404/rp2350-kbd-drop/releases/download/v0.3.0/rp2350_kbd_drop-fat16-ef4018-15mib-auto-rgb-gp22-speed400.uf2) · [SHA256SUMS](https://github.com/tsaitang404/rp2350-kbd-drop/releases/download/v0.3.0/SHA256SUMS) · [`.config.ini` 示例](https://raw.githubusercontent.com/tsaitang404/rp2350-kbd-drop/v0.3.0/examples/.config.ini) | 约 14.87 MiB | [默认 400 和配置 500 字符/秒，每轮 4,000 个字符逐字一致](PC_BUILD_CONTEXT.md#调速版实测) |
 | [15 MiB 插拔自动版 · GPIO22 彩灯 UF2（v0.2.0）](https://github.com/tsaitang404/rp2350-kbd-drop/releases/download/v0.2.0/rp2350_kbd_drop-fat16-ef4018-15mib-auto-rgb-gp22.uf2) · [SHA256SUMS](https://github.com/tsaitang404/rp2350-kbd-drop/releases/download/v0.2.0/SHA256SUMS) | 约 14.87 MiB | [插拔切换、3 秒后输入、六种灯效、32 KiB 文件读写](PC_BUILD_CONTEXT.md#15-mib-插拔自动版与彩灯实测) |
 | [15 MiB 按键版](firmware/rp2350_kbd_drop-fat16-ef4018-15mib.uf2) | 约 14.87 MiB | [文件读写、末扇区读写和全盘顺序读取](#15-mib-按键版实物验证) |
 | [3 MiB 按键版](firmware/rp2350_kbd_drop-fat16-ef4018.uf2) | 约 2.97 MiB | [USB 枚举、RESET 切换、8 KiB 文件写入与直接回读](PC_BUILD_CONTEXT.md#3-mib-按键版实物验证) |
 
-- **[v0.4.0 双缓冲版](https://github.com/tsaitang404/rp2350-kbd-drop/releases/tag/v0.4.0)** 加快向 U 盘复制文件的速度，键盘默认仍为 400 字符/秒。也可选用 [v0.3.0 调速版](https://github.com/tsaitang404/rp2350-kbd-drop/releases/tag/v0.3.0) 或 [v0.2.0 原版](https://github.com/tsaitang404/rp2350-kbd-drop/releases/tag/v0.2.0)。
-- **校验版**保留双缓冲写入，新增[分行与停顿](#base64-分行与停顿)。第一行下载的是仓库内的实测固件和完整校验清单。把 UF2 和 `SHA256SUMS` 放在同一目录，在 Linux 下运行 `sha256sum --ignore-missing -c SHA256SUMS`，确认下载的 UF2 显示 `OK`。表中带版本号的链接指向对应的 Release。
+- **v0.5.0 校验版**保留 [v0.4.0 双缓冲版](https://github.com/tsaitang404/rp2350-kbd-drop/releases/tag/v0.4.0) 的写入优化，新增原文件 SHA-256 和 [Base64 分行与停顿](#base64-分行与停顿)。也可选用 [v0.3.0 调速版](https://github.com/tsaitang404/rp2350-kbd-drop/releases/tag/v0.3.0) 或 [v0.2.0 原版](https://github.com/tsaitang404/rp2350-kbd-drop/releases/tag/v0.2.0)。
+- **GPIO22 插拔自动版**的 UF2 和 `SHA256SUMS` 均直接链接到对应版本的 Release。把同一行的两个文件下载到同一目录，在 Linux 下运行 `sha256sum -c SHA256SUMS`，确认对应的 UF2 显示 `OK`。
 - **按键版**在 GitHub 文件页选择 **Download raw file**，可对照[仓库校验清单](firmware/SHA256SUMS)核对文件，也可从 [v0.1.0 Release](https://github.com/tsaitang404/rp2350-kbd-drop/releases/tag/v0.1.0) 下载。
 
 拖拽烧录只需要 `.uf2`。使用 4 MiB Flash 的开发板请按[构建配置](#从源码构建)自行编译。
@@ -50,9 +50,9 @@
 ## 输入速度与等待时间
 
 > [!IMPORTANT]
-> [v0.4.0 双缓冲版](https://github.com/tsaitang404/rp2350-kbd-drop/releases/download/v0.4.0/rp2350_kbd_drop-fat16-ef4018-15mib-auto-rgb-gp22-speed400-pipeline.uf2) 和 [v0.3.0 调速版](https://github.com/tsaitang404/rp2350-kbd-drop/releases/download/v0.3.0/rp2350_kbd_drop-fat16-ef4018-15mib-auto-rgb-gp22-speed400.uf2) 共用同一份配置。v0.2.0 和 v0.1.0 固件不读取调速配置，可能会把仅以点开头的文件也输入到窗口。
+> [v0.5.0 校验版](https://github.com/tsaitang404/rp2350-kbd-drop/releases/download/v0.5.0/rp2350_kbd_drop-fat16-ef4018-15mib-auto-rgb-gp22-speed400-pipeline-sha256.uf2)、[v0.4.0 双缓冲版](https://github.com/tsaitang404/rp2350-kbd-drop/releases/download/v0.4.0/rp2350_kbd_drop-fat16-ef4018-15mib-auto-rgb-gp22-speed400-pipeline.uf2) 和 [v0.3.0 调速版](https://github.com/tsaitang404/rp2350-kbd-drop/releases/download/v0.3.0/rp2350_kbd_drop-fat16-ef4018-15mib-auto-rgb-gp22-speed400.uf2) 共用 `Speed` 和 `Delay` 设置。v0.2.0 和 v0.1.0 固件不读取调速配置，可能会把仅以点开头的文件也输入到窗口。
 
-校验版和上述两版默认每秒输入 **400 个字符**。右键点击 [`.config.ini` 配置示例](https://raw.githubusercontent.com/tsaitang404/rp2350-kbd-drop/main/examples/.config.ini)，选择“链接另存为”，以原名 `.config.ini` 保存到 `KBD-DROP` 根目录。用纯文本编辑器修改后安全弹出，下次进入键盘模式时生效，无需重刷。
+这三版默认每秒输入 **400 个字符**。右键点击 [v0.5.0 的 `.config.ini` 配置示例](https://raw.githubusercontent.com/tsaitang404/rp2350-kbd-drop/v0.5.0/examples/.config.ini)，选择“链接另存为”，以原名 `.config.ini` 保存到 `KBD-DROP` 根目录。用纯文本编辑器修改后安全弹出，下次进入键盘模式时生效，无需重刷。
 
 如果从 Release 附件下载了 `default.config.ini`，请先改名为 `.config.ini`，保留开头的点。直接复制 `default.config.ini` 会让固件把配置内容当作正文输入。
 
@@ -79,14 +79,14 @@ Base64LineDelay=20
 
 校验版默认每输入 256 个 Base64 字符按一次 Enter，松开后再等 20 毫秒，减轻编辑器处理超长单行的负担。只有后面还有内容时才会换行。普通 ASCII 文本和已有的 Base64 文本保持原样。v0.4.0 和 v0.3.0 会忽略下列两项配置。
 
-可以在 [`.config.ini` 示例](examples/.config.ini) 的 `[Keyboard]` 下调整这两项。旧配置里没有这两项时使用默认值。
+可以在 [`.config.ini` 示例](https://raw.githubusercontent.com/tsaitang404/rp2350-kbd-drop/v0.5.0/examples/.config.ini) 的 `[Keyboard]` 下调整这两项。旧配置里没有这两项时使用默认值。
 
 | 设置 | 默认值 | 调整方法 |
 | --- | --- | --- |
 | `Base64LineLength` | `256` | 每行 4–4096 个字符，须为 4 的倍数。设为 `0` 可关闭分行和行间停顿。 |
 | `Base64LineDelay` | `20` | 每次自动换行后额外等待 0–1000 毫秒。设为 `0` 可保留分行并取消停顿。 |
 
-接收时请关闭编辑器的自动缩进和自动硬换行。将单个文件的完整输入保存为 `received.txt`，保留前两行。对当前源码生成的 Base64，可在 Linux 下从第三行开始解码，将结果与第二行的 SHA-256 比对。命令兼容 LF 和 CRLF 换行。
+接收时请关闭编辑器的自动缩进和自动硬换行。将单个文件的完整输入保存为 `received.txt`，保留前两行。对 v0.5.0 生成的 Base64，可在 Linux 下从第三行开始解码，将结果与第二行的 SHA-256 比对。命令兼容 LF 和 CRLF 换行。
 
 ```sh
 sed -n '2p' received.txt
