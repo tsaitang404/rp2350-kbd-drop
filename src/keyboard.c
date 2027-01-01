@@ -234,6 +234,19 @@ bool keyboard_send_filename(const char *name) {
     return true;
 }
 
+bool keyboard_pause_ms(uint32_t ms) {
+    if (!ms) return tud_ready();
+    // The preceding key is up. Keep servicing USB and LEDs, then resume at
+    // the configured speed without trying to recover the time spent paused.
+    const absolute_time_t deadline = make_timeout_time_ms(ms);
+    next_key_us = 0;
+    while (!time_reached(deadline)) {
+        if (!tud_ready()) return false;
+        keyboard_service();
+    }
+    return tud_ready();
+}
+
 void keyboard_service(void) {
     tud_task_ext(0, false);
     led_status_task();

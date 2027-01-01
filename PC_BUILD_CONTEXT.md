@@ -13,15 +13,16 @@
 | 短按 RESET | 在两种模式之间切换 | 回到存储模式 |
 | 按住 BOOT 插入 | 进入 RP2350 启动盘 | 进入 RP2350 启动盘 |
 
-键盘输出形式为：
+从当前源码构建时，每个文件的键盘输出格式如下。
 
 ```text
 文件名 + Enter
+原文件 SHA-256（64 位小写十六进制）+ Enter
 文件内容
 文件间 Enter
 ```
 
-设备不负责目标电脑上的文件还原或 Base64 解码。
+v0.4.0 和更早的 Release 固件没有哈希行。当前源码使用 Pico SDK 的 `pico_sha256`，按文件读取时将原始字节送给 RP2350 的 SHA-256 硬件。读完并确认字节数与目录项一致后才输出文件名和哈希。空文件也有哈希。读取失败时停止发送，避免输出部分文件的摘要。
 
 ## 文件处理规则
 
@@ -35,7 +36,25 @@
 
 因此，已经是 Base64 的文本文件会被当作 ASCII 原样输入，不会二次编码。含中文或其他非 ASCII 字节的 UTF-8 文件会转成 Base64。
 
-文件之间默认保证至少有一个 Enter；如果前一个 ASCII 文件本身已经以换行结束，不再重复增加空行。最后一个文件后不额外增加 Enter。
+文件之间默认保证至少有一个 Enter。如果前一个 ASCII 文件本身已经以换行结束，不再重复增加空行。最后一个文件后不额外增加 Enter。
+
+### Base64 分行测试
+
+当前源码仅对固件生成的 Base64 [分行并停顿](README.md#base64-分行与停顿)。编码器跨 512 字节读块保留余数和列号，每个文件单独计数。达到行宽后，等下一组四个字符准备好才发送 Enter，末组含 `=` 时也按同一规则处理。按键释放后继续处理 USB 和灯效，等待结束后按原速输入。断开 USB 时停止发送。
+
+主机模拟测试使用 312,254 字节的 HTML 文件，经过 C 编码器和模拟 HID 按键还原出 416,340 个 Base64 字符。默认每行 256 个字符，共 1,627 行。在每秒 400 个字符、每次换行额外等待 20 毫秒的模拟时钟下，1,626 次换行和停顿共增加约 36.6 秒。
+
+加入哈希行前，将模拟输出离线回放到无插件、无自动缩进的 Vim 插入模式，删除文件名行后保存。GNU `base64 -d` 直接解码保存的 LF 文本，结果与原文件逐字节一致。另测 CRLF 文本，移除回车和换行后解码也一致。这些测试未覆盖实板 USB 输入和终端实时处理。
+
+### SHA-256 与 Base64 分行实板验证
+
+在 16 MiB EF4018 直插板上烧录 [15 MiB GPIO22 插拔自动校验版 UF2（74,240 字节）](firmware/rp2350_kbd_drop-fat16-ef4018-15mib-auto-rgb-gp22-speed400-pipeline-sha256.uf2)，启用双缓冲。UF2 与[配套 BIN（36,780 字节）](firmware/rp2350_kbd_drop-fat16-ef4018-15mib-auto-rgb-gp22-speed400-pipeline-sha256.bin) 逐页一致。两份文件的摘要见 [SHA256SUMS](firmware/SHA256SUMS)。
+
+测试用 Linux 的 VTE 终端运行 Vim 9.2，关闭插件和自动缩进，保持插入模式。速度为每秒 400 个字符，Base64 每行 256 个字符，换行后额外等待 20 毫秒。
+
+本次传输一个 312,254 字节的 HTML 文件，约 18 分钟收完。第一行文件名与原件一致，第二行的 64 个小写十六进制字符与原文件 SHA-256 一致。正文共 1,627 行，末行 84 个字符。移除换行后，416,340 个 Base64 字符与本机编码结果逐个相同。
+
+使用 [校验脚本](verify/verify_base64.py) 严格解码，并用 GNU `base64 --decode` 独立复核。两次解码结果均与原文件逐字节一致。该结果来自上述设备和编辑器的一轮完整传输，其他接收环境仍应逐次核对哈希。
 
 ## Flash 分区
 
@@ -188,7 +207,7 @@ build/15m/rp2350/rp2350_kbd_drop.uf2
 mkdir -p build/host
 python3 tests/test_file_rules.py
 gcc -std=c11 -Wall -Wextra -Werror \
-    -Iinclude tests/test_file_output.c src/file_output.c \
+    -Itests -Iinclude tests/test_file_output.c src/file_output.c -lcrypto \
     -o build/host/test_file_output
 build/host/test_file_output
 bash verify/test_volume.sh
@@ -202,6 +221,8 @@ bash verify/test_hid.sh
 [MSC 测试](verify/msc.c)使用 Pico SDK 的 TinyUSB 头文件和模拟闪存，检查三种布局下的擦写次数、未对齐写入、跨块读写、越界拒绝、同步和弹出。测试还会模拟编程失败，确认即使写入目标字节正确，相邻页恢复失败也会报错。
 
 [双缓冲测试](verify/pipeline.c)运行 Pico SDK 2.3.1 配套的 TinyUSB MSC 驱动，模拟下一块提前覆盖 USB 接收缓冲区，检查写入数据、命令完成时序、传输和编程失败、USB 复位及重试。
+
+文件输出测试通过 `tests/pico/sha256.h` 使用主机 OpenSSL 的 `libcrypto`，覆盖空文件、多文件、跨扇区数据、分行边界、读取失败和暂停中断。固件只链接 Pico SDK 的实现。
 
 调速测试覆盖点文件过滤、FAT 隐藏属性、配置值范围和无效值回退。HID 测试在模拟的 1 毫秒轮询下分别运行 250、400、450 和 500 字符/秒，每档模拟 30 秒，核对每个字符的按下和释放，并检查主机延迟、短报告、失败回调和超时处理。
 

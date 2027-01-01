@@ -11,7 +11,7 @@ static bool emit(const uint8_t *bytes,size_t len,void *file) {
     return fwrite(bytes,1,len,file)==len;
 }
 int main(int argc,char **argv) {
-    assert(argc==2 || argc==3 || argc==5);
+    assert(argc==2 || argc==3 || argc==5 || argc==7);
     uint8_t *vol = fake_flash + KBD_STORAGE_OFFSET;
     if(argc==2){
         memset(fake_flash,0xff,sizeof fake_flash);
@@ -125,13 +125,15 @@ int main(int argc,char **argv) {
         printf("volume entries=%zu\n",n);
         if(n!=1) return 1;
         typing_config_t config = typing_config_load();
-        if (argc == 5) {
+        if (argc >= 5) {
             assert(!strcmp(files[0].name, "CONFIG.INI"));
             assert(config.speed == strtoul(argv[3], NULL, 10));
             assert(config.delay_ms == strtoul(argv[4], NULL, 10));
         } else {
             assert(config.speed == 400 && config.delay_ms == 3000);
         }
+        assert(config.base64_line_length == (argc == 7 ? strtoul(argv[5], NULL, 10) : 256));
+        assert(config.base64_line_delay_ms == (argc == 7 ? strtoul(argv[6], NULL, 10) : 20));
         printf("file=%s cluster=%u length=%u\n",files[0].name,files[0].first_cluster,files[0].size);
         FILE *out=fopen(argv[2],"wb"); assert(out);
         bool ok=volume_iterate_file(&files[0],emit,out);

@@ -66,6 +66,8 @@
 #define KBD_DEFAULT_SPEED       400u
 #define KBD_MAX_SPEED           500u
 #define KBD_DEFAULT_DELAY_MS    3000u
+#define KBD_DEFAULT_BASE64_LINE_LENGTH   256u
+#define KBD_DEFAULT_BASE64_LINE_DELAY_MS 20u
 
 #define KBD_VOLUME_LABEL        "KBD-DROP   "
 

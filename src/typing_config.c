@@ -26,6 +26,7 @@ static char *trim(char *s) {
 }
 
 static uint32_t number(const char *s, uint32_t min, uint32_t max, uint32_t fallback) {
+    if (!*s) return fallback;
     uint32_t value = 0;
     for (; *s; ++s) {
         if (*s < '0' || *s > '9') return fallback;
@@ -67,6 +68,11 @@ typing_config_t typing_config_load(void) {
             result.speed = number(value, 1, KBD_MAX_SPEED, KBD_DEFAULT_SPEED);
         } else if (strcasecmp(key, "Delay") == 0) {
             result.delay_ms = number(value, 1000, 60000, KBD_DEFAULT_DELAY_MS);
+        } else if (strcasecmp(key, "Base64LineLength") == 0) {
+            const uint32_t width = number(value, 0, 4096, KBD_DEFAULT_BASE64_LINE_LENGTH);
+            result.base64_line_length = width % 4 == 0 ? width : KBD_DEFAULT_BASE64_LINE_LENGTH;
+        } else if (strcasecmp(key, "Base64LineDelay") == 0) {
+            result.base64_line_delay_ms = number(value, 0, 1000, KBD_DEFAULT_BASE64_LINE_DELAY_MS);
         }
     }
     return result;

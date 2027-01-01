@@ -111,7 +111,7 @@ int main(void) {
 #endif
         if (send) {
             led_status_set(LED_STATE_SENDING);
-            const bool success = storage_ready && file_output_all();
+            const bool success = storage_ready && file_output_all(&config);
             led_status_set(success ? LED_STATE_DONE : LED_STATE_ERROR);
         }
     }

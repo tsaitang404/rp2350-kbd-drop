@@ -66,6 +66,7 @@ endif()
 
 target_link_libraries(rp2350_kbd_drop
     pico_stdlib
+    pico_sha256
     hardware_flash
     hardware_sync
     tinyusb_device

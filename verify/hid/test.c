@@ -9,7 +9,7 @@ void test_led_status(void);
 static unsigned calls, presses, stall_ms;
 static bool busy, offline, accepted=true;
 static uint8_t pending[8];
-static uint64_t complete_at;
+static uint64_t complete_at, offline_at;
 static enum { NORMAL, FAIL_DOWN, FAIL_UP, SHORT, LOST } fault;
 static bool check_key;
 static uint8_t expected_code, expected_modifier;
@@ -19,6 +19,7 @@ bool tud_hid_n_ready(uint8_t instance) { return instance==0 && !busy && tud_read
 void tud_task_ext(uint32_t timeout_ms, bool in_isr) {
     assert(timeout_ms == 0 && !in_isr);
     mock_us += 10;
+    if (offline_at && mock_us >= offline_at) offline = true;
     if (!busy || mock_us < complete_at || fault == LOST) return;
     busy = false;
     if ((fault == FAIL_DOWN && pending[2]) || (fault == FAIL_UP && !pending[2])) {
@@ -79,6 +80,26 @@ static void check_rate(unsigned speed) {
     printf("%u chars/s: %u characters with matching presses and releases in 30 simulated seconds\n",speed,chars);
 }
 
+static void check_pause(void) {
+    keyboard_init(400);
+    assert(keyboard_send_ascii_byte('\n'));
+    assert(!busy && !pending[2]);
+    const unsigned reports = calls;
+    uint64_t start = mock_us;
+    assert(keyboard_pause_ms(0) && mock_us == start);
+    assert(keyboard_pause_ms(20));
+    assert(mock_us - start == 20000 && calls == reports);
+    assert(keyboard_send_ascii_byte('A'));
+    assert(mock_us - start == 22500 && calls == reports + 2);
+    start = mock_us;
+    offline_at = start + 5000;
+    assert(!keyboard_pause_ms(20));
+    assert(mock_us == offline_at && calls == reports + 2);
+    offline_at = 0;
+    offline = false;
+    puts("Line pause with keys released, paced resume and USB disconnect passed");
+}
+
 static void check_failures(void) {
     keyboard_init(400);
     stall_ms=65;
@@ -124,6 +145,7 @@ int main(void) {
     check_rate(400);
     check_rate(450);
     check_rate(500);
+    check_pause();
     accepted=false;
     assert(!keyboard_send_ascii_byte('b'));
     assert(tud_hid_get_report_cb(0,0,HID_REPORT_TYPE_INPUT,reply,8)==8);

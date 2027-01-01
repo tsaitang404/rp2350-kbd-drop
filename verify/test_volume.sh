@@ -37,6 +37,21 @@ for layout in 0:3 1:3 1:15; do
     mattrib -i config.img +h ::/.CoNfIg.InI
     ./check config.img result.txt 450 4500
     mattrib -i config.img -h ::/.CoNfIg.InI
+    printf '[Keyboard]\r\nBase64LineLength=76\r\nbase64linedelay = 35 ; ms\r\n[Other]\nBase64LineLength=4' > cfg
+    mcopy -o -i config.img cfg ::/.CoNfIg.InI
+    ./check config.img result.txt 400 3000 76 35
+    printf 'Base64LineLength=0\nBase64LineDelay=0' > cfg
+    mcopy -o -i config.img cfg ::/.CoNfIg.InI
+    ./check config.img result.txt 400 3000 0 0
+    printf 'Base64LineLength=4096\nBase64LineDelay=1000' > cfg
+    mcopy -o -i config.img cfg ::/.CoNfIg.InI
+    ./check config.img result.txt 400 3000 4096 1000
+    printf 'Base64LineLength=255\nBase64LineDelay=1001' > cfg
+    mcopy -o -i config.img cfg ::/.CoNfIg.InI
+    ./check config.img result.txt 400 3000
+    printf 'Base64LineLength=\nBase64LineDelay=' > cfg
+    mcopy -o -i config.img cfg ::/.CoNfIg.InI
+    ./check config.img result.txt 400 3000
     printf 'speed=501\nDelay=99999999999999999' > cfg
     mcopy -o -i config.img cfg ::/.CoNfIg.InI
     ./check config.img result.txt 400 3000
