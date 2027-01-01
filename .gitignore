@@ -1,0 +1,10 @@
+# Local CMake output, private build tools and test logs
+/build/
+/build-*/
+/.build-env/
+__pycache__/
+*.py[cod]
+
+# Flash snapshots and local FAT test images may contain private files
+*.img
+*.img.*
