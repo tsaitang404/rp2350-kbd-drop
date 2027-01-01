@@ -17,6 +17,7 @@ add_executable(rp2350_kbd_drop
     src/main.c
     src/flash_volume.c
     src/file_output.c
+    src/typing_config.c
     src/keyboard.c
     src/usb_descriptors.c
     src/led_status.c

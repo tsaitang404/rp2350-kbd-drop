@@ -62,11 +62,11 @@ void test_led_status(void) {
     const unsigned before = frames;
     led_status_set(LED_STATE_SENDING);
     const uint64_t start = mock_us;
-    for (int i = 0; i < 250; ++i) {
+    for (int i = 0; i < 400; ++i) {
         assert(keyboard_send_ascii_byte('a'));
     }
     // Only the HID service loop can refresh the LED during this second.
-    assert(mock_us - start == 1000000 && frames - before == 10 && pixel == DARK);
+    assert(mock_us - start == 1000000 && frames - before == 11 && pixel == RED);
     led_status_set(LED_STATE_DONE);
     advance(2, RED);
     advance(1000, RED);

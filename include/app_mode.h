@@ -16,7 +16,7 @@ typedef enum {
 #if KBD_AUTO_SWITCH
 app_mode_t auto_mode_boot(bool power_on);
 void auto_mode_usb_reset(void);
-bool auto_mode_should_send(bool ready, uint64_t now_us);
+bool auto_mode_should_send(bool ready, uint64_t now_us, uint32_t delay_ms);
 #else
 app_mode_t mode_manager_boot(void);
 bool mode_manager_is_run_reset(void);

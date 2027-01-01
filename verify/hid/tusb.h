@@ -1,4 +1,5 @@
 #pragma once
 #include "class/hid/hid.h"
 #include "class/hid/hid_device.h"
-static inline void tud_task(void) {}
+void tud_task_ext(uint32_t timeout_ms, bool in_isr);
+bool tud_ready(void);

@@ -63,7 +63,9 @@
 #endif
 
 #define KBD_HID_REPORT_ID       0u
-#define KBD_HID_KEY_DELAY_US    2000u
+#define KBD_DEFAULT_SPEED       400u
+#define KBD_MAX_SPEED           500u
+#define KBD_DEFAULT_DELAY_MS    3000u
 
 #define KBD_VOLUME_LABEL        "KBD-DROP   "
 

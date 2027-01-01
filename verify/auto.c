@@ -37,13 +37,17 @@ void flash_range_program(uint32_t offset, const uint8_t *data, size_t count) {
     }
 }
 
+static bool poll_default(bool ready, uint64_t now_us) {
+    return auto_mode_should_send(ready, now_us, KBD_DEFAULT_DELAY_MS);
+}
+
 static void storage_session(bool power_on) {
     assert(auto_mode_boot(power_on) == APP_MODE_STORAGE);
-    assert(!auto_mode_should_send(false, 0));
-    assert(!auto_mode_should_send(true, 10000));
-    assert(!auto_mode_should_send(true, 9000000));
+    assert(!poll_default(false, 0));
+    assert(!poll_default(true, 10000));
+    assert(!poll_default(true, 9000000));
     auto_mode_usb_reset();
-    assert(!auto_mode_should_send(true, 20000000));
+    assert(!poll_default(true, 20000000));
     assert(!interrupts_disabled);
 }
 
@@ -51,7 +55,7 @@ int main(void) {
     uint8_t *log = fake_flash + KBD_CONFIG_OFFSET;
     memset(log, 0xff, KBD_CONFIG_SECTOR_SIZE);
     assert(auto_mode_boot(true) == APP_MODE_STORAGE);
-    assert(!auto_mode_should_send(false, 10000000));
+    assert(!poll_default(false, 10000000));
     assert(writes == 0); // Power without USB configuration consumes no turn.
 
     for (unsigned n = 0; n < 128; ++n) {
@@ -59,15 +63,15 @@ int main(void) {
         assert(writes == n * 2 + 1);
         assert(auto_mode_boot(true) == APP_MODE_KEYBOARD);
         const uint64_t start = (uint64_t)UINT32_MAX - 100;
-        assert(!auto_mode_should_send(false, start - 1));
-        assert(!auto_mode_should_send(true, start));
+        assert(!poll_default(false, start - 1));
+        assert(!poll_default(true, start));
         assert(led == LED_STATE_COUNTDOWN);
-        assert(!auto_mode_should_send(true, start + 2999999));
-        assert(auto_mode_should_send(true, start + 3000000));
+        assert(!poll_default(true, start + 2999999));
+        assert(poll_default(true, start + 3000000));
         auto_mode_usb_reset();
-        assert(!auto_mode_should_send(false, start + 3100000));
-        assert(!auto_mode_should_send(true, start + 4000000));
-        assert(!auto_mode_should_send(true, start + 8000000));
+        assert(!poll_default(false, start + 3100000));
+        assert(!poll_default(true, start + 4000000));
+        assert(!poll_default(true, start + 8000000));
         assert(writes == n * 2 + 2 && !interrupts_disabled);
     }
     assert(erases == 15 && writes == 256);
@@ -77,29 +81,29 @@ int main(void) {
     storage_session(false);
     assert(writes == 257 && erases == 16);
     assert(auto_mode_boot(true) == APP_MODE_KEYBOARD);
-    assert(!auto_mode_should_send(false, 6000000));
+    assert(!poll_default(false, 6000000));
     assert(auto_mode_boot(true) == APP_MODE_KEYBOARD);
-    assert(!auto_mode_should_send(true, 0));
-    assert(!auto_mode_should_send(false, 2900000));
-    assert(!auto_mode_should_send(true, 4000000));
-    assert(!auto_mode_should_send(true, 6999999));
+    assert(!poll_default(true, 0));
+    assert(!poll_default(false, 2900000));
+    assert(!poll_default(true, 4000000));
+    assert(!poll_default(true, 6999999));
     auto_mode_usb_reset();
-    assert(!auto_mode_should_send(true, 7000000));
-    assert(!auto_mode_should_send(true, 9999999));
-    assert(auto_mode_should_send(true, 10000000));
+    assert(!poll_default(true, 7000000));
+    assert(!poll_default(true, 9999999));
+    assert(poll_default(true, 10000000));
     assert(writes == 258);
 
     // Removing the keyboard during the delay must also return to storage.
     storage_session(true);
     assert(auto_mode_boot(true) == APP_MODE_KEYBOARD);
-    assert(!auto_mode_should_send(true, 0));
+    assert(!poll_default(true, 0));
     storage_session(true);
 
     tear_write = true;
     assert(auto_mode_boot(true) == APP_MODE_KEYBOARD);
-    assert(!auto_mode_should_send(true, 0));
+    assert(!poll_default(true, 0));
     assert(led == LED_STATE_ERROR);
-    assert(!auto_mode_should_send(true, 3000000));
+    assert(!poll_default(true, 3000000));
     tear_write = false;
     storage_session(true);
     assert(erases == 17);
@@ -116,5 +120,18 @@ int main(void) {
     fail_erase = false;
     storage_session(false);
     assert(writes == before + 1 && auto_mode_boot(true) == APP_MODE_KEYBOARD);
+    assert(!auto_mode_should_send(true, 1100, 4500));
+    assert(!auto_mode_should_send(true, 4501099, 4500));
+    assert(auto_mode_should_send(true, 4501100, 4500));
+
+    // A v0.2.0 storage session would normally arm keyboard on cold power.
+    // The first boot of this version must stay in storage and start fresh.
+    memset(log, 0xff, KBD_CONFIG_SECTOR_SIZE);
+    const uint32_t v020[] = {0x4b424132u, KBD_STORAGE_OFFSET, KBD_STORAGE_BYTES, 0, ~0u};
+    memcpy(log, v020, sizeof(v020));
+    unsigned old_erases = erases;
+    storage_session(true);
+    assert(erases == old_erases + 1);
+    assert(auto_mode_boot(true) == APP_MODE_KEYBOARD);
     puts("Auto mode: 256 sessions, 3 s timer, USB resets and flash recovery passed");
 }

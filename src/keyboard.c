@@ -10,6 +10,28 @@
 static bool pending_cr;
 static hid_keyboard_report_t input_report;
 static uint8_t host_leds;
+static uint32_t chars_per_second;
+static uint64_t next_key_us;
+static uint32_t fractional_us;
+
+// TinyUSB runs these callbacks from the same task that submits reports.
+static enum { TX_IDLE, TX_PENDING, TX_DONE, TX_FAILED } tx;
+
+void tud_hid_report_complete_cb(uint8_t instance, const uint8_t *report, uint16_t len) {
+    if (instance == 0 && tx == TX_PENDING) {
+        tx = len == sizeof(input_report) && report &&
+             memcmp(report, &input_report, len) == 0 ? TX_DONE : TX_FAILED;
+    }
+}
+
+void tud_hid_report_failed_cb(uint8_t instance, hid_report_type_t type,
+                              const uint8_t *report, uint16_t transferred) {
+    (void)report;
+    (void)transferred;
+    if (instance == 0 && type == HID_REPORT_TYPE_INPUT && tx == TX_PENDING) {
+        tx = TX_FAILED;
+    }
+}
 
 // The single keyboard interface has no report ID. The status LED is reserved
 // for device state, so keep the host's lock-key LEDs as a separate report.
@@ -101,52 +123,68 @@ static bool ascii_to_key(uint8_t byte, uint8_t *modifier, uint8_t *keycode) {
     }
 }
 
-static bool wait_for_hid_ready(uint32_t timeout_ms) {
-    const absolute_time_t deadline = make_timeout_time_ms(timeout_ms);
+static bool send_report(uint8_t modifier, uint8_t keycode) {
+    const absolute_time_t deadline = make_timeout_time_ms(10000);
     while (!tud_hid_ready()) {
+        if (!tud_ready() || time_reached(deadline)) return false;
         keyboard_service();
-        if (time_reached(deadline)) {
-            return false;
-        }
-    }
-    return true;
-}
-
-static bool send_key(uint8_t modifier, uint8_t keycode) {
-    if (!wait_for_hid_ready(10000)) {
-        return false;
     }
 
     input_report.modifier = modifier;
     input_report.keycode[0] = keycode;
+    tx = TX_PENDING;
     if (!tud_hid_keyboard_report(KBD_HID_REPORT_ID, modifier, input_report.keycode)) {
-        input_report = (hid_keyboard_report_t){0};
-        return false;
+        tx = TX_FAILED;
     }
-
-    const absolute_time_t pressed_until = make_timeout_time_us(KBD_HID_KEY_DELAY_US);
-    while (!time_reached(pressed_until)) {
+    while (tx == TX_PENDING) {
+        if (!tud_ready() || time_reached(deadline)) {
+            tx = TX_FAILED;
+            break;
+        }
         keyboard_service();
     }
-
-    if (!wait_for_hid_ready(10000)) {
-        return false;
-    }
-    input_report = (hid_keyboard_report_t){0};
-    if (!tud_hid_keyboard_report(KBD_HID_REPORT_ID, 0, input_report.keycode)) {
-        return false;
-    }
-
-    const absolute_time_t released_until = make_timeout_time_us(KBD_HID_KEY_DELAY_US);
-    while (!time_reached(released_until)) {
-        keyboard_service();
-    }
-    return true;
+    return tx == TX_DONE;
 }
 
-bool keyboard_init(void) {
+static bool send_key(uint8_t modifier, uint8_t keycode) {
+    // Pace complete characters on an absolute clock. A stalled host must
+    // never leave a backlog of presses to replay at maximum speed.
+    const uint64_t now = time_us_64();
+    if (!next_key_us || now > next_key_us + 1000u) {
+        next_key_us = now;
+        fractional_us = 0;
+    }
+    fractional_us += 1000000u;
+    next_key_us += fractional_us / chars_per_second;
+    fractional_us %= chars_per_second;
+
+    bool ok = send_report(modifier, keycode);
+    if (ok && chars_per_second <= 250u) {
+        // Keep the old 2 ms press at the compatibility rate. At lower rates
+        // spend the extra time with all keys up, avoiding OS auto-repeat.
+        while (time_us_64() < now + 2000u && tud_ready()) keyboard_service();
+    }
+    if (!ok || !send_report(0, 0)) {
+        // Never replay a possibly delivered press. Try only to clear keys.
+        input_report = (hid_keyboard_report_t){0};
+        if (tud_hid_ready()) (void)send_report(0, 0);
+        next_key_us = 0;
+        return false;
+    }
+    while (time_us_64() < next_key_us) {
+        if (!tud_ready()) return false;
+        keyboard_service();
+    }
+    return tud_ready();
+}
+
+void keyboard_init(uint32_t speed) {
+    chars_per_second = speed && speed <= KBD_MAX_SPEED ? speed : KBD_DEFAULT_SPEED;
+    next_key_us = 0;
+    fractional_us = 0;
+    tx = TX_IDLE;
+    input_report = (hid_keyboard_report_t){0};
     pending_cr = false;
-    return true;
 }
 
 bool keyboard_send_ascii_byte(uint8_t byte) {
@@ -197,6 +235,6 @@ bool keyboard_send_filename(const char *name) {
 }
 
 void keyboard_service(void) {
-    tud_task();
+    tud_task_ext(0, false);
     led_status_task();
 }

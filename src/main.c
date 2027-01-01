@@ -5,6 +5,7 @@
 #include "flash_volume.h"
 #include "keyboard.h"
 #include "led_status.h"
+#include "typing_config.h"
 #include "usb_descriptors.h"
 
 #if KBD_AUTO_SWITCH
@@ -218,7 +219,11 @@ int main(void) {
                            ? LED_STATE_STORAGE
                            : LED_STATE_KEYBOARD);
     }
-    keyboard_init();
+    typing_config_t config = TYPING_CONFIG_DEFAULTS;
+    if (storage_ready && current_mode == APP_MODE_KEYBOARD) {
+        config = typing_config_load();
+    }
+    keyboard_init(config.speed);
 
     tud_init(0);
 
@@ -229,7 +234,7 @@ int main(void) {
 #if KBD_AUTO_SWITCH
         const bool ready = storage_ready && tud_ready() &&
                            (current_mode == APP_MODE_STORAGE || tud_hid_ready());
-        const bool send = auto_mode_should_send(ready, time_us_64());
+        const bool send = auto_mode_should_send(ready, time_us_64(), config.delay_ms);
 #else
         const bool boot_now = current_mode == APP_MODE_KEYBOARD && bootsel_pressed();
         const bool send = boot_now && !last_bootsel;

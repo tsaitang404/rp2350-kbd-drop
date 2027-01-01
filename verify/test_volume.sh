@@ -18,9 +18,51 @@ for layout in 0:3 1:3 1:15; do
     ./check_auto
     gcc -std=c11 -Wall -Wextra -Werror -DKBD_FLASH_16M="$flash" -DKBD_VOLUME_MIB="$mib" \
         -I"$here" -I"$src/include" \
-        "$here/check.c" "$src/src/flash_volume.c" -o check
+        "$here/check.c" "$src/src/flash_volume.c" "$src/src/typing_config.c" -o check
     ./check vol.img
     fsck.fat -nv vol.img
+    # Test real FAT long names both with and without hidden attributes.
+    cp vol.img config.img
+    printf 'ordinary text' > visible.txt
+    for name in CONFIG.INI .notes HIDDEN.TXT SYSTEM.TXT; do
+        mcopy -i config.img visible.txt "::/$name"
+    done
+    mattrib -i config.img +h ::/HIDDEN.TXT
+    mattrib -i config.img +s ::/SYSTEM.TXT
+    ./check config.img result.txt 400 3000
+    cmp result.txt visible.txt
+    printf '\xef\xbb\xbf[Keyboard]\r\n Speed = 450 ; comment\r\nDelay=4500\r\n[other]\r\nSpeed=10' > cfg
+    mcopy -i config.img cfg ::/.CoNfIg.InI
+    ./check config.img result.txt 450 4500
+    mattrib -i config.img +h ::/.CoNfIg.InI
+    ./check config.img result.txt 450 4500
+    mattrib -i config.img -h ::/.CoNfIg.InI
+    printf 'speed=501\nDelay=99999999999999999' > cfg
+    mcopy -o -i config.img cfg ::/.CoNfIg.InI
+    ./check config.img result.txt 400 3000
+    printf '#%0505d\nspeed=250\n' 0 > cfg
+    mcopy -o -i config.img cfg ::/.CoNfIg.InI
+    ./check config.img result.txt 250 3000
+    printf 'Speed=500\nDelay=1000' > cfg
+    mcopy -o -i config.img cfg ::/.CoNfIg.InI
+    ./check config.img result.txt 500 1000
+    printf '[keyboard]\rSpeed=1\rDelay=60000' > cfg
+    mcopy -o -i config.img cfg ::/.CoNfIg.InI
+    ./check config.img result.txt 1 60000
+    printf 'Speed=0\nDelay=4500' > cfg
+    mcopy -o -i config.img cfg ::/.CoNfIg.InI
+    ./check config.img result.txt 400 4500
+    printf 'Speed=275\nDelay=999' > cfg
+    mcopy -o -i config.img cfg ::/.CoNfIg.InI
+    ./check config.img result.txt 275 3000
+    printf 'Speed=50\0Delay=1000' > cfg
+    mcopy -o -i config.img cfg ::/.CoNfIg.InI
+    ./check config.img result.txt 400 3000
+    printf 'Speed=50\n#%04096d' 0 > cfg
+    mcopy -o -i config.img cfg ::/.CoNfIg.InI
+    ./check config.img result.txt 400 3000
+    cmp result.txt visible.txt
+    echo 'Hidden files, .config.ini values and fallback passed'
     sizes=(0 1 511 512 513 2048 2049 6777 65537)
     if [[ $mib == 15 ]]; then
         ./check previous.img previous.bin

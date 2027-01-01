@@ -9,13 +9,13 @@
 #include "led_status.h"
 
 #define PAGE_COUNT (KBD_CONFIG_SECTOR_SIZE / KBD_FLASH_PAGE_SIZE)
-#define SEND_DELAY_US 3000000u
 
 _Static_assert(PAGE_COUNT % 2 == 0, "A full log must end in keyboard mode");
 
 // One new page per enumerated session. Even slots record storage, odd slots
 // keyboard. An erased sector, a different layout or a torn log starts safely
-// in storage, including upgrades from the manual KBM1 format.
+// in storage. Start a fresh cycle when upgrading from KBM1 or the v0.2.0
+// KBA2 log so existing files cannot be typed immediately after the upgrade.
 static const uint8_t *const log_start = (const uint8_t *)(XIP_BASE + KBD_CONFIG_OFFSET);
 static unsigned slot;
 static enum { WAIT_USB, WAIT_DELAY, FINISHED } phase;
@@ -23,7 +23,7 @@ static uint64_t send_at;
 
 static void make_page(uint32_t *page, unsigned index) {
     memset(page, 0xff, KBD_FLASH_PAGE_SIZE);
-    page[0] = 0x4b424132u; // KBA2
+    page[0] = 0x4b424133u; // KBA3
     page[1] = KBD_STORAGE_OFFSET;
     page[2] = KBD_STORAGE_BYTES;
     page[3] = index;
@@ -93,7 +93,7 @@ void auto_mode_usb_reset(void) {
     }
 }
 
-bool auto_mode_should_send(bool ready, uint64_t now_us) {
+bool auto_mode_should_send(bool ready, uint64_t now_us, uint32_t delay_ms) {
     if (phase == FINISHED) {
         return false;
     }
@@ -115,7 +115,7 @@ bool auto_mode_should_send(bool ready, uint64_t now_us) {
         phase = WAIT_DELAY;
     }
     if (!send_at) {
-        send_at = now_us + SEND_DELAY_US;
+        send_at = now_us + (uint64_t)delay_ms * 1000u;
         led_status_set(LED_STATE_COUNTDOWN);
     }
     if (now_us < send_at) {

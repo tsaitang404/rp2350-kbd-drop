@@ -27,6 +27,8 @@ bool volume_write_sectors(uint32_t lba, const uint8_t *data, uint32_t sector_cou
 uint32_t volume_sector_count(void);
 
 size_t volume_list_files(volume_file_t *files, size_t capacity);
+// Explicit root lookup also sees hidden files, unlike the typing list.
+bool volume_find_file(const char *name, volume_file_t *file);
 bool volume_iterate_file(const volume_file_t *file, volume_bytes_cb_t callback, void *context);
 
 #endif

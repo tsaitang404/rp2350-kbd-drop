@@ -3,6 +3,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 
 #include "hardware/flash.h"
 #include "hardware/sync.h"
@@ -324,7 +325,7 @@ static int file_compare(const void *a, const void *b) {
     return strcmp(left->name, right->name);
 }
 
-size_t volume_list_files(volume_file_t *files, size_t capacity) {
+static size_t scan_root(volume_file_t *files, size_t capacity, const char *lookup) {
     if (!files || capacity == 0 || !volume_is_valid()) {
         return 0;
     }
@@ -357,7 +358,7 @@ size_t volume_list_files(volume_file_t *files, size_t capacity) {
                 continue;
             }
 
-            if ((entry[11] & 0x18) != 0 || (entry[11] & 0x06) != 0) {
+            if ((entry[11] & 0x18) != 0 || (!lookup && (entry[11] & 0x06))) {
                 reset_lfn(lfn, &lfn_active);
                 continue;
             }
@@ -377,13 +378,26 @@ size_t volume_list_files(volume_file_t *files, size_t capacity) {
             file->attributes = entry[11];
             file->first_cluster = get_u16(entry + 26);
             file->size = get_u32(entry + 28);
-            ++count;
             reset_lfn(lfn, &lfn_active);
+            if (lookup) {
+                if (strcasecmp(file->name, lookup) == 0) return 1;
+            } else if (file->name[0] != '.') {
+                // A leading dot does not necessarily set the FAT hidden bit.
+                ++count;
+            }
         }
     }
 
     qsort(files, count, sizeof(files[0]), file_compare);
     return count;
+}
+
+size_t volume_list_files(volume_file_t *files, size_t capacity) {
+    return scan_root(files, capacity, NULL);
+}
+
+bool volume_find_file(const char *name, volume_file_t *file) {
+    return name && scan_root(file, 1, name) == 1;
 }
 
 static uint16_t fat16_next_cluster(uint16_t cluster) {
