@@ -10,6 +10,13 @@
 #include "hardware/regs/addressmap.h"
 #include "pico/stdlib.h"
 
+#if KBD_MSC_PIPELINE
+#include "hardware/structs/scb.h"
+#if !PICO_COPY_TO_RAM || PICO_NO_RAM_VECTOR_TABLE
+#error "USB interrupts during flash operations require SRAM code and vectors"
+#endif
+#endif
+
 static uint8_t flash_scratch[KBD_FLASH_SECTOR_SIZE] __attribute__((aligned(4)));
 static uint8_t sector_buffer[KBD_BLOCK_SIZE];
 
@@ -97,51 +104,123 @@ void volume_read_sector(uint32_t lba, uint8_t sector[KBD_BLOCK_SIZE]) {
     memcpy(sector, volume_flash_address(lba), KBD_BLOCK_SIZE);
 }
 
-static bool flash_update_sector(uint32_t lba, const uint8_t data[KBD_BLOCK_SIZE]) {
-    if (lba >= KBD_VOLUME_SECTORS) {
-        return false;
+#define PAGES_PER_ERASE (KBD_FLASH_SECTOR_SIZE / KBD_FLASH_PAGE_SIZE)
+#define SECTORS_PER_ERASE (KBD_FLASH_SECTOR_SIZE / KBD_BLOCK_SIZE)
+_Static_assert(KBD_FLASH_SECTOR_SIZE % KBD_BLOCK_SIZE == 0, "Whole logical sectors required");
+_Static_assert(KBD_BLOCK_SIZE % KBD_FLASH_PAGE_SIZE == 0, "Whole flash pages required");
+
+static bool all_erased(const uint8_t *data, size_t length) {
+    // Callers check whole, aligned pages or sectors. memcpy avoids aliasing.
+    for (size_t i = 0; i < length; i += sizeof(uint32_t)) {
+        uint32_t word;
+        memcpy(&word, data + i, sizeof word);
+        if (word != UINT32_MAX) {
+            return false;
+        }
     }
+    return true;
+}
 
-    const uint32_t absolute = KBD_STORAGE_OFFSET + lba * KBD_BLOCK_SIZE;
-    const uint32_t erase_offset = absolute & ~(KBD_FLASH_SECTOR_SIZE - 1u);
-    const uint32_t in_sector = absolute - erase_offset;
-
-    memcpy(flash_scratch, (const void *)(XIP_BASE + erase_offset),
-           KBD_FLASH_SECTOR_SIZE);
-    if (memcmp(flash_scratch + in_sector, data, KBD_BLOCK_SIZE) == 0) {
+// Merge all bytes in this request that share a physical erase block. Never
+// defer a partial block to a later USB request: power can disappear at any time.
+static bool flash_update_block(uint32_t erase_offset, uint32_t within,
+                               const uint8_t *data, uint32_t length) {
+    const uint8_t *current = (const uint8_t *)(XIP_BASE + erase_offset);
+    if (memcmp(current + within, data, length) == 0) {
         return true;
     }
-    memcpy(flash_scratch + in_sector, data, KBD_BLOCK_SIZE);
+    // A complete USB block already has a stable, aligned SRAM image. Only
+    // assemble a separate copy for partial writes or non-SRAM callers.
+    const uint8_t *image = data;
+    bool direct = length == sizeof flash_scratch && ((uintptr_t)data & 3u) == 0;
+#if PICO_ON_DEVICE
+    direct = direct && (uintptr_t)data >= SRAM_BASE &&
+             (uintptr_t)data <= SRAM_END - sizeof flash_scratch;
+#endif
+    if (!direct) {
+        memcpy(flash_scratch, current, sizeof flash_scratch);
+        memcpy(flash_scratch + within, data, length);
+        image = flash_scratch;
+    }
 
-    // This firmware uses only core 0. USB IRQ handlers also reside in flash.
-    const uint32_t irq_state = save_and_disable_interrupts();
-    flash_range_erase(erase_offset, KBD_FLASH_SECTOR_SIZE);
-    flash_range_program(erase_offset, flash_scratch, KBD_FLASH_SECTOR_SIZE);
-    restore_interrupts(irq_state);
+    // Directly program blank pages only. Do not assume a flash chip supports
+    // programming the same page multiple times between erases.
+    bool program[PAGES_PER_ERASE];
+    bool erase = false;
+    for (uint32_t i = 0; i < PAGES_PER_ERASE; ++i) {
+        const uint32_t pos = i * KBD_FLASH_PAGE_SIZE;
+        program[i] = memcmp(current + pos, image + pos, KBD_FLASH_PAGE_SIZE) != 0;
+        if (program[i] && !all_erased(current + pos, KBD_FLASH_PAGE_SIZE)) {
+            erase = true;
+            break;
+        }
+    }
+    if (erase) {
+        // Restore every nonblank page, including neighbours outside the write.
+        for (uint32_t i = 0; i < PAGES_PER_ERASE; ++i) {
+            program[i] = !all_erased(image + i * KBD_FLASH_PAGE_SIZE,
+                                     KBD_FLASH_PAGE_SIZE);
+        }
+    }
+
+    // Single core. The pipeline build places the IRQ code and constants in
+    // SRAM. Fall back to masking IRQs if the RAM vector table isn't active.
+#if KBD_MSC_PIPELINE
+    const bool mask_irqs = scb_hw->vtor < SRAM_BASE || scb_hw->vtor >= SRAM_END;
+#else
+    const bool mask_irqs = true;
+#endif
+    const uint32_t irq_state = mask_irqs ? save_and_disable_interrupts() : 0;
+    if (erase) {
+        flash_range_erase(erase_offset, KBD_FLASH_SECTOR_SIZE);
+    }
+    for (uint32_t i = 0; i < PAGES_PER_ERASE;) {
+        if (!program[i]) {
+            ++i;
+            continue;
+        }
+        const uint32_t first = i;
+        do {
+            ++i;
+        } while (i < PAGES_PER_ERASE && program[i]);
+        const uint32_t pos = first * KBD_FLASH_PAGE_SIZE;
+        flash_range_program(erase_offset + pos, image + pos,
+                            (i - first) * KBD_FLASH_PAGE_SIZE);
+    }
+    if (mask_irqs) {
+        restore_interrupts(irq_state);
+    }
+    return memcmp(current, image, sizeof flash_scratch) == 0;
+}
+
+bool volume_write_bytes(uint32_t lba, uint32_t offset, const uint8_t *data, uint32_t length) {
+    // Reject the whole request before changing the first block.
+    if (volume_is_read_only() || lba >= KBD_VOLUME_SECTORS || offset >= KBD_BLOCK_SIZE ||
+        length > (KBD_VOLUME_SECTORS - lba) * KBD_BLOCK_SIZE - offset || (length && !data)) {
+        return false;
+    }
+    uint32_t address = KBD_STORAGE_OFFSET + lba * KBD_BLOCK_SIZE + offset;
+    while (length) {
+        const uint32_t within = address % KBD_FLASH_SECTOR_SIZE;
+        const uint32_t room = KBD_FLASH_SECTOR_SIZE - within;
+        const uint32_t chunk = length < room ? length : room;
+        if (!flash_update_block(address - within, within, data, chunk)) {
+            return false;
+        }
+        address += chunk;
+        data += chunk;
+        length -= chunk;
+    }
     return true;
 }
 
 bool volume_write_sectors(uint32_t lba, const uint8_t *data, uint32_t sector_count) {
-    if (volume_is_read_only() || lba >= KBD_VOLUME_SECTORS ||
-        sector_count > KBD_VOLUME_SECTORS - lba) {
-        return false;
-    }
-    for (uint32_t i = 0; i < sector_count; ++i) {
-        if (!flash_update_sector(lba + i, data + i * KBD_BLOCK_SIZE)) {
-            return false;
-        }
-    }
-    return true;
+    return sector_count <= KBD_VOLUME_SECTORS &&
+           volume_write_bytes(lba, 0, data, sector_count * KBD_BLOCK_SIZE);
 }
 
 static bool sector_is_erased(uint32_t lba) {
-    const uint8_t *sector = volume_flash_address(lba);
-    for (size_t i = 0; i < KBD_BLOCK_SIZE; ++i) {
-        if (sector[i] != 0xff) {
-            return false;
-        }
-    }
-    return true;
+    return all_erased(volume_flash_address(lba), KBD_BLOCK_SIZE);
 }
 
 bool volume_is_valid(void) {
@@ -192,13 +271,16 @@ static void make_fat_sector(uint8_t *sector) {
 
 static bool format_volume(void) {
     // volume_init has already checked every sector for erased flash.
-    const uint32_t blocks = (KBD_DATA_START_SECTOR + 7u) / 8u;
+    const uint32_t blocks = (KBD_DATA_START_SECTOR + SECTORS_PER_ERASE - 1u) / SECTORS_PER_ERASE;
     // Publish the boot sector last, after both FATs and the root directory.
     for (uint32_t block = blocks; block-- > 0;) {
         memset(flash_scratch, 0, sizeof(flash_scratch));
-        const uint32_t first_lba = block * 8u;
+        const uint32_t first_lba = block * SECTORS_PER_ERASE;
+        // Leave data clusters erased when the root directory ends mid-block.
+        const uint32_t remaining = KBD_DATA_START_SECTOR - first_lba;
+        const uint32_t count = remaining < SECTORS_PER_ERASE ? remaining : SECTORS_PER_ERASE;
 
-        for (uint32_t i = 0; i < 8u; ++i) {
+        for (uint32_t i = 0; i < count; ++i) {
             const uint32_t lba = first_lba + i;
             uint8_t *sector = flash_scratch + i * KBD_BLOCK_SIZE;
             if (lba == 0) {
@@ -216,8 +298,11 @@ static bool format_volume(void) {
 
         const uint32_t irq_state = save_and_disable_interrupts();
         flash_range_program(KBD_STORAGE_OFFSET + first_lba * KBD_BLOCK_SIZE,
-                            flash_scratch, sizeof(flash_scratch));
+                            flash_scratch, count * KBD_BLOCK_SIZE);
         restore_interrupts(irq_state);
+        if (memcmp(volume_flash_address(first_lba), flash_scratch, count * KBD_BLOCK_SIZE) != 0) {
+            return false;
+        }
     }
     return volume_is_valid();
 }

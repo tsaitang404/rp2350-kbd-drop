@@ -5,30 +5,8 @@
 #include <stdlib.h>
 #include "flash_volume.h"
 #include "typing_config.h"
-#include "hardware/flash.h"
-int interrupts_disabled;
-unsigned erase_count;
-unsigned program_count;
-uint8_t fake_flash[KBD_FLASH_BYTES];
-static uint8_t jedec[] = {0, 0xef, 0x40, 0x18};
-void flash_do_cmd(const uint8_t *tx, uint8_t *rx, size_t count) {
-    assert(interrupts_disabled && count == sizeof jedec && tx[0] == 0x9f);
-    memcpy(rx, jedec, count);
-}
-void flash_range_erase(uint32_t offset, size_t count) {
-    assert(interrupts_disabled);
-    assert(offset >= KBD_STORAGE_OFFSET && offset + count <= KBD_STORAGE_OFFSET + KBD_STORAGE_BYTES);
-    assert(offset % KBD_FLASH_SECTOR_SIZE == 0 && count % KBD_FLASH_SECTOR_SIZE == 0);
-    ++erase_count;
-    memset(fake_flash+offset,0xff,count);
-}
-void flash_range_program(uint32_t offset, const uint8_t *data, size_t count){
-    assert(interrupts_disabled);
-    assert(offset >= KBD_STORAGE_OFFSET && offset + count <= KBD_STORAGE_OFFSET + KBD_STORAGE_BYTES);
-    assert(offset % KBD_FLASH_PAGE_SIZE == 0 && count % KBD_FLASH_PAGE_SIZE == 0);
-    ++program_count;
-    for(size_t i=0;i<count;i++) fake_flash[offset+i] &= data[i];
-}
+#include "flash_mock.h"
+
 static bool emit(const uint8_t *bytes,size_t len,void *file) {
     return fwrite(bytes,1,len,file)==len;
 }
@@ -76,32 +54,40 @@ int main(int argc,char **argv) {
         vol[19] ^= 1;
         assert(!volume_is_valid());
         vol[19] ^= 1;
-        const uint32_t lba=KBD_DATA_START_SECTOR;
+        const uint32_t lba = KBD_DATA_START_SECTOR;
+        const unsigned formatted = program_count;
+        assert(!erase_count && programmed_bytes == lba * KBD_BLOCK_SIZE);
         uint8_t block[KBD_BLOCK_SIZE];
-        memset(block,0x5a,sizeof block);
-        assert(volume_write_sectors(lba,block,1));
-        assert(erase_count==1 && !interrupts_disabled);
-        assert(volume_write_sectors(lba,block,1));
-        assert(erase_count==1 && !interrupts_disabled);
-        assert(!volume_write_sectors(KBD_VOLUME_SECTORS,block,1));
-        assert(!volume_write_sectors(KBD_VOLUME_SECTORS-1,block,2));
-        assert(erase_count==1 && !interrupts_disabled);
-        memset(block,0xff,sizeof block);
-        assert(volume_write_sectors(lba,block,1));
-        assert(erase_count==2 && !interrupts_disabled);
+        memset(block, 0x5a, sizeof block);
+        assert(volume_write_sectors(lba, block, 1));
+        assert(!erase_count && program_count == formatted + 1 && !interrupts_disabled);
+        assert(programmed_bytes == (lba + 1) * KBD_BLOCK_SIZE);
+        assert(volume_write_sectors(lba, block, 1));
+        assert(!volume_write_sectors(KBD_VOLUME_SECTORS, block, 1));
+        assert(!volume_write_sectors(KBD_VOLUME_SECTORS - 1, block, 2));
+        assert(!erase_count && program_count == formatted + 1 && !interrupts_disabled);
+        memset(block, 0xff, sizeof block);
+        assert(volume_write_sectors(lba, block, 1));
+        // Restore only the neighbouring root sector in the same erase block.
+        assert(erase_count == 1 && program_count == formatted + 2 && !interrupts_disabled);
+        assert(programmed_bytes == (lba + 2) * KBD_BLOCK_SIZE);
         const uint32_t last = KBD_VOLUME_SECTORS - 1u;
         uint8_t readback[KBD_BLOCK_SIZE];
-        block[KBD_BLOCK_SIZE-1] = 0x6b;
+        block[KBD_BLOCK_SIZE - 1] = 0x6b;
         assert(volume_write_sectors(last, block, 1));
+        assert(erase_count == 1 && program_count == formatted + 3);
+        assert(programmed_bytes == (lba + 2) * KBD_BLOCK_SIZE + KBD_FLASH_PAGE_SIZE);
         assert(fake_flash[KBD_STORAGE_OFFSET + KBD_STORAGE_BYTES - 1u] == 0x6b);
         volume_read_sector(last, readback);
         assert(!memcmp(block, readback, sizeof block));
         assert(!volume_write_sectors(UINT32_MAX, block, 1));
         assert(!volume_write_sectors(last, block, UINT32_MAX));
-        block[KBD_BLOCK_SIZE-1] = 0xff;
+        assert(!volume_write_bytes(last, 1, block, UINT32_MAX));
+        assert(!volume_write_bytes(last, KBD_BLOCK_SIZE, block, 1));
+        assert(!volume_write_bytes(last, 0, NULL, 1));
+        block[KBD_BLOCK_SIZE - 1] = 0xff;
         assert(volume_write_sectors(last, block, 1));
-        unsigned programs = program_count;
-        assert(volume_init() && program_count == programs && erase_count == 4);
+        assert(volume_init() && program_count == formatted + 3 && erase_count == 2);
         assert(!memcmp(snapshot, fake_flash, sizeof snapshot));
         puts("First/last data sectors, geometry, reboot and reserved area passed");
         puts("Nonblank storage guard, bounds, unchanged writes and IRQ restoration passed");
@@ -130,6 +116,7 @@ int main(int argc,char **argv) {
             uint8_t block[KBD_BLOCK_SIZE] = {0};
             assert(!volume_write_sectors(0,block,1));
             assert(!volume_write_sectors(6143,block,1));
+            assert(!volume_write_bytes(1, 7, block, 12));
             assert(!program_count && !erase_count);
             puts("Prior EF4018 3 MiB disk preserved read-only, no flash writes");
         }

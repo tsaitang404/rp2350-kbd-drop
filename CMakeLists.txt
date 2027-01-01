@@ -20,6 +20,7 @@ add_executable(rp2350_kbd_drop
     src/typing_config.c
     src/keyboard.c
     src/usb_descriptors.c
+    src/usb_storage.c
     src/led_status.c
 )
 
@@ -72,6 +73,26 @@ target_link_libraries(rp2350_kbd_drop
 )
 
 target_compile_features(rp2350_kbd_drop PRIVATE c_std_11)
+
+# The adapter observes TinyUSB's WRITE(10) data stage. Use it only with the
+# reviewed driver, and keep the stock synchronous implementation available.
+option(KBD_MSC_PIPELINE "Overlap USB OUT and verified NOR writes on RP2350 Arm" ON)
+if (KBD_MSC_PIPELINE AND PICO_PLATFORM MATCHES "^rp2350(-arm-s)?$")
+    set(msc_driver "${PICO_TINYUSB_PATH}/src/class/msc/msc_device.c")
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${msc_driver}")
+    file(READ "${msc_driver}" msc_source)
+    string(SHA256 msc_hash "${msc_source}")
+    # Pico SDK 2.3.1, TinyUSB 86ad6e56c1700e85f1c5678607a762cfe3aa2f47.
+    if (msc_hash STREQUAL "4604d18946f41a71e1b1be898a0fe1179d2b0b5973a1240fb4a61fe3f23f0c17")
+        set_source_files_properties("${msc_driver}" PROPERTIES HEADER_FILE_ONLY TRUE)
+        target_sources(rp2350_kbd_drop PRIVATE src/msc_pipeline.c)
+        pico_set_binary_type(rp2350_kbd_drop copy_to_ram)
+        target_compile_definitions(rp2350_kbd_drop PRIVATE KBD_MSC_PIPELINE=1)
+        message(STATUS "MSC: double-buffered WRITE(10), code and IRQ handlers in SRAM")
+    else()
+        message(WARNING "Unrecognised TinyUSB MSC driver. Using synchronous writes.")
+    endif()
+endif()
 
 pico_enable_stdio_usb(rp2350_kbd_drop 0)
 pico_enable_stdio_uart(rp2350_kbd_drop 0)

@@ -18,7 +18,7 @@ for layout in 0:3 1:3 1:15; do
     ./check_auto
     gcc -std=c11 -Wall -Wextra -Werror -DKBD_FLASH_16M="$flash" -DKBD_VOLUME_MIB="$mib" \
         -I"$here" -I"$src/include" \
-        "$here/check.c" "$src/src/flash_volume.c" "$src/src/typing_config.c" -o check
+        "$here/check.c" "$here/flash_mock.c" "$src/src/flash_volume.c" "$src/src/typing_config.c" -o check
     ./check vol.img
     fsck.fat -nv vol.img
     # Test real FAT long names both with and without hidden attributes.

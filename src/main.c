@@ -1,5 +1,3 @@
-#include <string.h>
-
 #include "app_mode.h"
 #include "file_output.h"
 #include "flash_volume.h"
@@ -7,6 +5,7 @@
 #include "led_status.h"
 #include "typing_config.h"
 #include "usb_descriptors.h"
+#include "usb_storage.h"
 
 #if KBD_AUTO_SWITCH
 #include "hardware/regs/powman.h"
@@ -22,8 +21,6 @@
 #include "pico/stdlib.h"
 #include "bsp/board_api.h"
 #include "tusb.h"
-
-static bool storage_ready;
 
 #if !KBD_AUTO_SWITCH
 // BOOTSEL is connected to the QSPI chip-select pin, not to an ordinary GPIO.
@@ -54,134 +51,6 @@ static bool __no_inline_not_in_flash_func(bootsel_pressed)(void) {
 }
 #endif
 
-static void storage_msc_read_bytes(uint32_t lba, uint32_t offset,
-                                   void *buffer, uint32_t length) {
-    uint8_t *destination = (uint8_t *)buffer;
-    while (length != 0) {
-        uint8_t sector[KBD_BLOCK_SIZE];
-        volume_read_sector(lba, sector);
-        const uint32_t available = KBD_BLOCK_SIZE - offset;
-        const uint32_t amount = length < available ? length : available;
-        memcpy(destination, sector + offset, amount);
-        destination += amount;
-        length -= amount;
-        ++lba;
-        offset = 0;
-    }
-}
-
-static bool storage_msc_write_bytes(uint32_t lba, uint32_t offset,
-                                    const uint8_t *buffer, uint32_t length) {
-    while (length != 0) {
-        uint8_t sector[KBD_BLOCK_SIZE];
-        volume_read_sector(lba, sector);
-        const uint32_t available = KBD_BLOCK_SIZE - offset;
-        const uint32_t amount = length < available ? length : available;
-        memcpy(sector + offset, buffer, amount);
-        if (!volume_write_sectors(lba, sector, 1)) {
-            return false;
-        }
-        buffer += amount;
-        length -= amount;
-        ++lba;
-        offset = 0;
-    }
-    return true;
-}
-
-// TinyUSB MSC callbacks.
-uint8_t tud_msc_get_maxlun_cb(void) {
-    // TinyUSB subtracts one when it builds the GET_MAX_LUN response.
-    return 1;
-}
-
-void tud_msc_inquiry_cb(uint8_t lun, uint8_t vendor_id[8],
-                        uint8_t product_id[16], uint8_t product_rev[4]) {
-    (void)lun;
-    memset(vendor_id, ' ', 8);
-    memset(product_id, ' ', 16);
-    memset(product_rev, ' ', 4);
-    memcpy(vendor_id, "RP2350", 6);
-    memcpy(product_id, "KBD DROP", 8);
-    memcpy(product_rev, "1.0", 3);
-}
-
-bool tud_msc_test_unit_ready_cb(uint8_t lun) {
-    (void)lun;
-    return storage_ready;
-}
-
-void tud_msc_capacity_cb(uint8_t lun, uint32_t *block_count, uint16_t *block_size) {
-    (void)lun;
-    *block_count = volume_sector_count();
-    *block_size = KBD_BLOCK_SIZE;
-}
-
-bool tud_msc_start_stop_cb(uint8_t lun, uint8_t power_condition,
-                           bool start, bool load_eject) {
-    (void)lun;
-    (void)power_condition;
-    (void)start;
-    (void)load_eject;
-    return storage_ready;
-}
-
-bool tud_msc_prevent_allow_medium_removal_cb(uint8_t lun,
-                                             uint8_t prohibit_removal,
-                                             uint8_t control) {
-    (void)lun;
-    (void)prohibit_removal;
-    (void)control;
-    return true;
-}
-
-bool tud_msc_is_writable_cb(uint8_t lun) {
-    (void)lun;
-    return storage_ready && !volume_is_read_only();
-}
-
-int32_t tud_msc_read10_cb(uint8_t lun, uint32_t lba, uint32_t offset,
-                          void *buffer, uint32_t bufsize) {
-    (void)lun;
-    if (!storage_ready || lba >= volume_sector_count() ||
-        offset >= KBD_BLOCK_SIZE ||
-        (uint64_t)lba * KBD_BLOCK_SIZE + offset + bufsize >
-            (uint64_t)volume_sector_count() * KBD_BLOCK_SIZE) {
-        return -1;
-    }
-    storage_msc_read_bytes(lba, offset, buffer, bufsize);
-    return (int32_t)bufsize;
-}
-
-int32_t tud_msc_write10_cb(uint8_t lun, uint32_t lba, uint32_t offset,
-                           uint8_t *buffer, uint32_t bufsize) {
-    if (!tud_msc_is_writable_cb(lun) || lba >= volume_sector_count() ||
-        offset >= KBD_BLOCK_SIZE ||
-        (uint64_t)lba * KBD_BLOCK_SIZE + offset + bufsize >
-            (uint64_t)volume_sector_count() * KBD_BLOCK_SIZE) {
-        return -1;
-    }
-    if (!bufsize) {
-        return 0;
-    }
-    led_status_storage_write();
-    if (!storage_msc_write_bytes(lba, offset, buffer, bufsize)) {
-        led_status_set(LED_STATE_ERROR);
-        return -1;
-    }
-    led_status_storage_write();
-    return (int32_t)bufsize;
-}
-
-int32_t tud_msc_scsi_cb(uint8_t lun, uint8_t const scsi_cmd[16],
-                        void *buffer, uint16_t bufsize) {
-    (void)buffer;
-    (void)bufsize;
-    tud_msc_set_sense(lun, SCSI_SENSE_ILLEGAL_REQUEST, 0x20, 0x00);
-    (void)scsi_cmd;
-    return -1;
-}
-
 #if KBD_AUTO_SWITCH
 // TinyUSB can deliver a suspend and resume in one task call. Restart the
 // countdown even if the main loop never observed the endpoint going away.
@@ -202,7 +71,7 @@ int main(void) {
     if (!volume_flash_compatible()) {
         reset_usb_boot(0, 0);
     }
-    storage_ready = volume_init();
+    const bool storage_ready = usb_storage_init();
 #if KBD_AUTO_SWITCH
     const bool power_on = (powman_hw->chip_reset & POWMAN_CHIP_RESET_HAD_POR_BITS) != 0;
     const app_mode_t current_mode = auto_mode_boot(storage_ready && power_on);

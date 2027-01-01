@@ -23,6 +23,8 @@ bool volume_init(void);
 bool volume_is_valid(void);
 bool volume_is_read_only(void);
 void volume_read_sector(uint32_t lba, uint8_t sector[KBD_BLOCK_SIZE]);
+// A successful write has already been programmed and compared against flash.
+bool volume_write_bytes(uint32_t lba, uint32_t offset, const uint8_t *data, uint32_t length);
 bool volume_write_sectors(uint32_t lba, const uint8_t *data, uint32_t sector_count);
 uint32_t volume_sector_count(void);
 

@@ -17,7 +17,8 @@
 #define CFG_TUD_CDC              0
 
 #define CFG_TUD_HID_EP_BUFSIZE   8
-// Buffer one logical sector per callback to avoid eight erase cycles per LBA.
-#define CFG_TUD_MSC_EP_BUFSIZE   512
+// Receive up to a flash erase block per callback. USB bulk packets remain
+// 64 bytes and the logical disk sector size remains 512 bytes.
+#define CFG_TUD_MSC_EP_BUFSIZE   4096
 
 #endif
