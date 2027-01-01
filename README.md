@@ -15,13 +15,16 @@
 
 下表固件面向 **RP2350 + 16 MiB Flash（JEDEC ID 为 `EF 40 18`）**。如果你的 `RP2350USB` 直插板和实测板一样，彩灯接在 **GPIO22**，可直接下载插拔自动版。希望手动开始输入时选按键版。已有 3 MiB 卷且希望继续读写原文件时选 3 MiB 版。
 
-| 下载 UF2 | FAT16 空盘可用空间 | 实板验证 |
+| 固件下载 | FAT16 空盘可用空间 | 实板验证 |
 | --- | ---: | --- |
-| [15 MiB 插拔自动版 · GPIO22 彩灯](firmware/rp2350_kbd_drop-fat16-ef4018-15mib-auto-rgb-gp22.uf2) | 约 14.87 MiB | [插拔切换、3 秒后输入、六种灯效、32 KiB 文件读写](PC_BUILD_CONTEXT.md#15-mib-插拔自动版与彩灯实测) |
+| [15 MiB 插拔自动版 · GPIO22 彩灯 UF2](https://github.com/tsaitang404/rp2350-kbd-drop/releases/download/v0.2.0/rp2350_kbd_drop-fat16-ef4018-15mib-auto-rgb-gp22.uf2) · [SHA256SUMS](https://github.com/tsaitang404/rp2350-kbd-drop/releases/download/v0.2.0/SHA256SUMS) | 约 14.87 MiB | [插拔切换、3 秒后输入、六种灯效、32 KiB 文件读写](PC_BUILD_CONTEXT.md#15-mib-插拔自动版与彩灯实测) |
 | [15 MiB 按键版](firmware/rp2350_kbd_drop-fat16-ef4018-15mib.uf2) | 约 14.87 MiB | [文件读写、末扇区读写和全盘顺序读取](#15-mib-按键版实物验证) |
 | [3 MiB 按键版](firmware/rp2350_kbd_drop-fat16-ef4018.uf2) | 约 2.97 MiB | [USB 枚举、RESET 切换、8 KiB 文件写入与直接回读](PC_BUILD_CONTEXT.md#3-mib-按键版实物验证) |
 
-点击固件链接，在 GitHub 文件页选择 **Download raw file**。拖拽烧录只需要 `.uf2`。可对照 [SHA256SUMS](firmware/SHA256SUMS) 校验下载文件。[v0.1.0](https://github.com/tsaitang404/rp2350-kbd-drop/releases/tag/v0.1.0) 仅包含两款按键版。使用 4 MiB Flash 的开发板请按[构建配置](#从源码构建)自行编译。
+- **GPIO22 插拔自动版**的两个链接直接下载 [v0.2.0 Release](https://github.com/tsaitang404/rp2350-kbd-drop/releases/tag/v0.2.0) 中的固件和校验文件。将两者放在同一目录，Linux 下运行 `sha256sum -c SHA256SUMS` 即可校验。
+- **按键版**在 GitHub 文件页选择 **Download raw file**，可对照[仓库校验清单](firmware/SHA256SUMS)核对文件，也可从 [v0.1.0 Release](https://github.com/tsaitang404/rp2350-kbd-drop/releases/tag/v0.1.0) 下载。
+
+拖拽烧录只需要 `.uf2`。使用 4 MiB Flash 的开发板请按[构建配置](#从源码构建)自行编译。
 
 > [!IMPORTANT]
 > **已有 3 MiB 卷时，单刷 15 MiB 固件不会自动扩容。** 两版存储区重叠。扩容版识别到符合条件的旧卷时会以只读方式打开，方便复制文件。更换布局前请先阅读[容量与迁移](#容量与迁移)。
